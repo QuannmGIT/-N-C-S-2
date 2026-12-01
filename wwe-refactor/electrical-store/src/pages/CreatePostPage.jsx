@@ -1,27 +1,41 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
 import { useAuth } from "../lib/auth.jsx";
 import { api } from "../lib/api.js";
 import { usePageStylesheets } from "../lib/usePageStyles.js";
+import { useTranslation } from "../lib/i18n.jsx";
+import { useTheme } from "../lib/theme.jsx";
 import ArticleContentBuilder from "../components/ArticleContentBuilder.jsx";
+import { compressImageFile } from "../lib/imageOptimize.js";
 
 const MONO = "'JetBrains Mono', monospace";
 
-const CATEGORIES = [
-  { key: "Tutorials", label: "Tutorials (Hướng dẫn lập trình & chế tạo)", color: "var(--accent, #c8410f)" },
-  { key: "Technical", label: "Technical (Kiến trúc & Phân tích kỹ thuật)", color: "var(--accent2, #1a6b4a)" },
-  { key: "AI & IoT", label: "AI & IoT (Trí tuệ nhân tạo & Vạn vật kết nối)", color: "var(--accent3, #2563a8)" },
-  { key: "Projects", label: "Projects (Dự án thực tế & DIY)", color: "#f59e0b" },
-  { key: "Reviews", label: "Reviews (Đánh giá vi điều khiển & linh kiện)", color: "#8b5cf6" },
-  { key: "Tips & Tricks", label: "Tips & Tricks (Mẹo vặt & Tối ưu hóa code)", color: "var(--accent2, #1a6b4a)" },
+const CATEGORY_KEYS = [
+  { key: "Tutorials", translationKey: "tutorials" },
+  { key: "Technical", translationKey: "technical" },
+  { key: "AI & IoT", translationKey: "aiIot" },
+  { key: "Projects", translationKey: "projects" },
+  { key: "Reviews", translationKey: "reviews" },
+  { key: "Tips & Tricks", translationKey: "tips" },
 ];
 
 const SUGGESTED_TAGS = [
   "ESP32", "Arduino", "IoT", "C++", "MicroPython", "Raspberry Pi", "Robotics",
-  "MQTT", "FreeRTOS", "BLE", "WiFi", "Sensors", "PCB Design", "KiCad"
+  "MQTT", "FreeRTOS", "BLE", "WiFi", "Sensors", "PCB Design", "KiCad",
 ];
+
+function readInitialDraft() {
+  try {
+    const raw = localStorage.getItem("voltcore_post_draft");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function CreatePostPage() {
   const ready = usePageStylesheets([
@@ -29,22 +43,60 @@ export default function CreatePostPage() {
     "/styles/blog-page.css",
   ]);
 
+  const { t, lang } = useTranslation();
   const { user, ready: authReady } = useAuth();
-  const navigate = useNavigate();
+  const { isDark } = useTheme();
+
+  // Bảng màu đồng bộ qua CSS Custom Properties của hệ thống Theme
+  const ui = {
+    cardBg: "var(--card-solid)",
+    inputBg: "var(--input-bg)",
+    subtleBg: "var(--subtle-bg)",
+    outlineBg: "var(--elevated-bg)",
+    text: "var(--text)",
+    textSub: "var(--text-sub)",
+    textMuted: "var(--text-muted)",
+    border: "var(--border)",
+    borderStrong: "var(--border-strong)",
+    dashedBorder: "var(--border-dashed)",
+    cardShadow: "var(--shadow-card)",
+    accent: "var(--accent)",
+    accentText: "var(--accent-contrast)",
+    accentSoftBg: "var(--accent-soft)",
+    accentShadow: "var(--accent-shadow)",
+    solidBtnBg: "var(--solid-btn-bg)",
+    solidBtnText: "var(--solid-btn-text)",
+    dangerBg: "var(--status-err-bg)",
+    dangerBorder: "var(--status-err-border)",
+    dangerText: "var(--status-err)",
+    successBg: "var(--status-ok-bg)",
+    successBorder: "var(--status-ok-border)",
+    successText: "var(--status-ok)",
+  };
+
+  const categories = CATEGORY_KEYS.map((cat) => ({
+    key: cat.key,
+    label: t(`createPost.categories.${cat.translationKey}`),
+  }));
 
   // Tab: "write" (Soạn bài) | "my-posts" (Bài viết của tôi)
   const [activeTab, setActiveTab] = useState("write");
 
+  // Khởi tạo trực tiếp từ bản nháp đã lưu (nếu có)
+  const [initialDraft] = useState(() => readInitialDraft());
+
   // Form Fields
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("Tutorials");
+  const [title, setTitle] = useState(() => initialDraft?.title || "");
+  const [category, setCategory] = useState(() => initialDraft?.category || "Tutorials");
   const [authorName, setAuthorName] = useState("");
-  const [minutes, setMinutes] = useState(5);
-  const [excerpt, setExcerpt] = useState("");
-  const [img, setImg] = useState("");
-  const [tags, setTags] = useState("");
+  const [minutes, setMinutes] = useState(() => initialDraft?.minutes || 5);
+  const [excerpt, setExcerpt] = useState(() => initialDraft?.excerpt || "");
+  const [img, setImg] = useState(() => initialDraft?.img || "");
+  const [tags, setTags] = useState(() => initialDraft?.tags || "");
   const [contentHtml, setContentHtml] = useState(
-    `<h2 id="s0">Giới thiệu bài viết</h2>\n<p>Chia sẻ kinh nghiệm thực tế và giải pháp kỹ thuật của bạn tại đây...</p>`
+    () =>
+      initialDraft?.contentHtml ||
+      `<h2 id="s0">${t("createPost.initialHeading")}</h2>\n<p>${t("createPost.initialParagraph")}</p>`
   );
 
   // Editing state
@@ -54,52 +106,19 @@ export default function CreatePostPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errMsg, setErrMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
-  const [draftSavedTime, setDraftSavedTime] = useState(null);
+  const [draftSavedTime, setDraftSavedTime] = useState(() => initialDraft?.savedAt || null);
 
   // My posts list
   const [myPosts, setMyPosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(false);
 
-  useEffect(() => {
-    document.title = editingId ? "Chỉnh sửa bài viết – VoltCore Blog" : "Đăng bài viết mới – VoltCore Blog";
-  }, [editingId]);
+  const effectiveAuthorName = authorName || user?.username || "";
 
-  // Set default author name from logged in user
   useEffect(() => {
-    if (user?.username && !authorName) {
-      setAuthorName(user.username);
-    }
-  }, [user, authorName]);
+    document.title = editingId ? t("createPost.pageTitleEdit") : t("createPost.pageTitleNew");
+  }, [editingId, lang, t]);
 
-  // Load draft from localStorage on first mount if not editing
-  useEffect(() => {
-    if (!editingId) {
-      const savedDraft = localStorage.getItem("voltcore_post_draft");
-      if (savedDraft) {
-        try {
-          const draft = JSON.parse(savedDraft);
-          if (draft.title) setTitle(draft.title);
-          if (draft.category) setCategory(draft.category);
-          if (draft.excerpt) setExcerpt(draft.excerpt);
-          if (draft.img) setImg(draft.img);
-          if (draft.tags) setTags(draft.tags);
-          if (draft.contentHtml) setContentHtml(draft.contentHtml);
-          if (draft.savedAt) setDraftSavedTime(draft.savedAt);
-        } catch {
-          // ignore corrupted draft
-        }
-      }
-    }
-  }, [editingId]);
-
-  // Fetch my posts when tab is "my-posts"
-  useEffect(() => {
-    if (activeTab === "my-posts" && user) {
-      fetchMyPosts();
-    }
-  }, [activeTab, user]);
-
-  const fetchMyPosts = async () => {
+  const fetchMyPosts = useCallback(async () => {
     try {
       setLoadingPosts(true);
       const res = await api("/api/user/articles");
@@ -107,38 +126,67 @@ export default function CreatePostPage() {
         setMyPosts(res.data);
       }
     } catch {
-      setErrMsg("Không thể tải danh sách bài viết");
+      setErrMsg(t("createPost.errLoadPosts"));
     } finally {
       setLoadingPosts(false);
     }
-  };
+  }, [t]);
+
+  // Tải danh sách bài viết của người dùng
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await Promise.resolve();
+        if (cancelled) return;
+        setLoadingPosts(true);
+        const res = await api("/api/user/articles");
+        if (!cancelled && res.ok && Array.isArray(res.data)) {
+          setMyPosts(res.data);
+        }
+      } catch {
+        if (!cancelled) setErrMsg(t("createPost.errLoadPosts"));
+      } finally {
+        if (!cancelled) setLoadingPosts(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, user, t]);
 
   // Lưu bản nháp vào localStorage
   const handleSaveDraft = () => {
+    const timeLocale = lang === "vi" ? "vi-VN" : "en-US";
+    const savedTime = new Date().toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" });
     const draft = {
       title,
       category,
+      minutes,
       excerpt,
       img,
       tags,
       contentHtml,
-      savedAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
+      savedAt: savedTime,
     };
     localStorage.setItem("voltcore_post_draft", JSON.stringify(draft));
-    setDraftSavedTime(draft.savedAt);
-    setSuccessMsg(`Đã lưu bản nháp lúc ${draft.savedAt}!`);
+    setDraftSavedTime(savedTime);
+    setErrMsg("");
+    setSuccessMsg(t("createPost.successDraftSaved", { time: savedTime }));
     setTimeout(() => setSuccessMsg(""), 3000);
   };
 
   // Xóa bản nháp và reset form
   const handleResetForm = () => {
-    if (window.confirm("Bạn có chắc chắn muốn đặt lại form không? Nội dung chưa lưu sẽ bị xóa.")) {
+    if (window.confirm(t("createPost.resetConfirm"))) {
       setTitle("");
       setCategory("Tutorials");
+      setMinutes(5);
       setExcerpt("");
       setImg("");
       setTags("");
-      setContentHtml(`<h2 id="s0">Giới thiệu bài viết</h2>\n<p>Chia sẻ kinh nghiệm thực tế và giải pháp kỹ thuật của bạn tại đây...</p>`);
+      setContentHtml(`<h2 id="s0">${t("createPost.initialHeading")}</h2>\n<p>${t("createPost.initialParagraph")}</p>`);
       setEditingId(null);
       localStorage.removeItem("voltcore_post_draft");
       setDraftSavedTime(null);
@@ -147,37 +195,47 @@ export default function CreatePostPage() {
     }
   };
 
-  // Xử lý upload ảnh bìa từ máy tính
-  const handleImageUpload = (e) => {
+  // Xử lý upload ảnh bìa từ máy tính (tự động nén sang WebP trước khi lưu nháp & gửi lên DB)
+  const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      setErrMsg("Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP)");
+      setErrMsg(t("createPost.errImageInvalid"));
       return;
     }
 
-    if (file.size > 8 * 1024 * 1024) {
-      setErrMsg("Kích thước ảnh tối đa là 8MB");
+    if (file.size > 15 * 1024 * 1024) {
+      setErrMsg(t("createPost.errImageSize"));
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setImg(event.target.result);
+    try {
+      const optimized = await compressImageFile(file, {
+        maxWidth: 1120,
+        maxHeight: 720,
+        quality: 0.82,
+      });
+      setImg(optimized.dataUrl);
       setErrMsg("");
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      setErrMsg(t("createPost.errImageInvalid"));
+    }
   };
 
-  // Thêm nhanh tag gợi ý
-  const handleAddTag = (tagText) => {
-    const currentTags = tags
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-    if (!currentTags.includes(tagText)) {
-      setTags(currentTags.length > 0 ? `${tags}, ${tagText}` : tagText);
+  // Bật / tắt nhanh tag gợi ý
+  const activeTagList = tags
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  const handleToggleTag = (tagText) => {
+    if (activeTagList.includes(tagText)) {
+      const next = activeTagList.filter((item) => item !== tagText);
+      setTags(next.join(", "));
+    } else {
+      setTags(activeTagList.length > 0 ? `${activeTagList.join(", ")}, ${tagText}` : tagText);
     }
   };
 
@@ -192,6 +250,8 @@ export default function CreatePostPage() {
     setImg(post.img || "");
     setTags(Array.isArray(post.tags) ? post.tags.join(", ") : post.tags || "");
     setContentHtml(post.contentHtml || post.content || "");
+    setErrMsg("");
+    setSuccessMsg("");
     setActiveTab("write");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -200,26 +260,30 @@ export default function CreatePostPage() {
   const handleCancelEdit = () => {
     setEditingId(null);
     setTitle("");
+    setCategory("Tutorials");
+    setMinutes(5);
     setExcerpt("");
     setImg("");
     setTags("");
-    setContentHtml(`<h2 id="s0">Giới thiệu bài viết</h2>\n<p>Chia sẻ kinh nghiệm thực tế và giải pháp kỹ thuật của bạn tại đây...</p>`);
+    setContentHtml(`<h2 id="s0">${t("createPost.initialHeading")}</h2>\n<p>${t("createPost.initialParagraph")}</p>`);
+    setErrMsg("");
+    setSuccessMsg("");
   };
 
   // Xóa / ẩn bài viết
   const handleDeletePost = async (id, postTitle) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa bài viết "${postTitle}" không?`)) return;
+    if (!window.confirm(t("createPost.deleteConfirm", { title: postTitle }))) return;
     try {
       const res = await api(`/api/user/articles/${id}`, { method: "DELETE" });
       if (res.ok) {
-        setSuccessMsg(`Đã xóa bài viết "${postTitle}" thành công`);
+        setSuccessMsg(t("createPost.deleteSuccess", { title: postTitle }));
         fetchMyPosts();
         setTimeout(() => setSuccessMsg(""), 3500);
       } else {
-        setErrMsg(res.data?.error || "Không thể xóa bài viết");
+        setErrMsg(res.data?.error || t("createPost.errDeletePost"));
       }
     } catch {
-      setErrMsg("Lỗi kết nối khi xóa bài viết");
+      setErrMsg(t("createPost.errDeleteNetwork"));
     }
   };
 
@@ -230,11 +294,11 @@ export default function CreatePostPage() {
     setSuccessMsg("");
 
     if (!title.trim()) {
-      setErrMsg("Vui lòng nhập tiêu đề bài viết");
+      setErrMsg(t("createPost.errTitleRequired"));
       return;
     }
     if (!contentHtml.trim()) {
-      setErrMsg("Vui lòng nhập nội dung bài viết");
+      setErrMsg(t("createPost.errContentRequired"));
       return;
     }
 
@@ -244,26 +308,24 @@ export default function CreatePostPage() {
       const payload = {
         title: title.trim(),
         category,
-        authorName: authorName.trim() || user?.username || "Thành viên VoltCore",
+        authorName: effectiveAuthorName.trim() || t("createPost.defaultAuthor"),
         minutes: Number(minutes) > 0 ? Number(minutes) : 5,
         excerpt: excerpt.trim(),
         contentHtml,
         img: img.trim() || null,
         tags: tags
           .split(",")
-          .map((t) => t.trim())
+          .map((item) => item.trim())
           .filter(Boolean),
       };
 
       let res;
       if (editingId) {
-        // Cập nhật bài viết hiện có
         res = await api(`/api/user/articles/${editingId}`, {
           method: "PUT",
           body: payload,
         });
       } else {
-        // Đăng bài viết mới
         res = await api("/api/articles", {
           method: "POST",
           body: payload,
@@ -271,27 +333,31 @@ export default function CreatePostPage() {
       }
 
       if (!res.ok) {
-        setErrMsg(res.data?.error || "Đăng bài thất bại, vui lòng kiểm tra lại thông tin");
+        setErrMsg(res.data?.error || t("createPost.errSubmitFail"));
         return;
       }
 
-      // Xóa draft nếu đăng thành công bài mới
       if (!editingId) {
         localStorage.removeItem("voltcore_post_draft");
+        setDraftSavedTime(null);
       }
 
-      const slug = res.data?.slug || res.data?.article?.slug;
-      setSuccessMsg(editingId ? "Cập nhật bài viết thành công! Đang chuyển hướng..." : "Đăng bài viết thành công! Đang chuyển đến bài viết...");
+      const wasEditing = Boolean(editingId);
+      setEditingId(null);
+      setTitle("");
+      setCategory("Tutorials");
+      setMinutes(5);
+      setExcerpt("");
+      setImg("");
+      setTags("");
+      setContentHtml(`<h2 id="s0">${t("createPost.initialHeading")}</h2>\n<p>${t("createPost.initialParagraph")}</p>`);
 
-      setTimeout(() => {
-        if (slug) {
-          navigate(`/blog/${slug}`);
-        } else {
-          navigate("/blog");
-        }
-      }, 1200);
+      setSuccessMsg(wasEditing ? t("createPost.successUpdated") : t("createPost.successCreated"));
+      await fetchMyPosts();
+      setActiveTab("my-posts");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      setErrMsg(err?.message || "Lỗi máy chủ khi đăng bài viết");
+      setErrMsg(err?.message || t("createPost.errServer"));
     } finally {
       setSubmitting(false);
     }
@@ -306,25 +372,24 @@ export default function CreatePostPage() {
         links={[
           { label: "Home", to: "/" },
           { label: "Products", to: "/shop" },
-          { label: "Projects", to: "/projects" },
           { label: "Blog", to: "/blog", active: true },
-          { label: "Contact", to: "/#contact-section" },
+          { label: "Contact", to: "/contact" },
         ]}
       />
 
-      <div style={{ maxWidth: "1160px", margin: "0 auto", padding: "100px 5% 80px" }}>
+      <main style={{ maxWidth: "1160px", margin: "0 auto", padding: "120px 5% 80px" }}>
         {/* NẾU CHƯA ĐĂNG NHẬP: HIỆN THẺ YÊU CẦU ĐĂNG NHẬP */}
         {authReady && !user ? (
           <div
             style={{
-              background: "#fff",
-              border: "1px solid var(--border, rgba(26,22,18,0.1))",
+              background: ui.cardBg,
+              border: `1px solid ${ui.border}`,
               borderRadius: "18px",
               padding: "48px 36px",
               textAlign: "center",
               maxWidth: "600px",
               margin: "40px auto",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.06)",
+              boxShadow: ui.cardShadow,
             }}
           >
             <div style={{ fontSize: "3.5rem", marginBottom: "16px" }}>✍️</div>
@@ -333,21 +398,21 @@ export default function CreatePostPage() {
                 fontFamily: MONO,
                 fontSize: "1.6rem",
                 fontWeight: 800,
-                color: "var(--ink, #1a1612)",
+                color: ui.text,
                 marginBottom: "12px",
               }}
             >
-              Đăng nhập để viết bài
+              {t("createPost.loginPromptTitle")}
             </h2>
             <p
               style={{
-                color: "var(--ink2, #3d3630)",
+                color: ui.textSub,
                 fontSize: "0.95rem",
                 lineHeight: "1.7",
                 marginBottom: "28px",
               }}
             >
-              Bạn cần có tài khoản VoltCore để đăng tải và chia sẻ những bài viết, tài liệu kỹ thuật, hướng dẫn lập trình vi điều khiển đến cộng đồng.
+              {t("createPost.loginPromptDesc")}
             </p>
 
             <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
@@ -355,34 +420,35 @@ export default function CreatePostPage() {
                 to="/login"
                 state={{ next: "/blog/create" }}
                 style={{
-                  background: "var(--accent, #c8410f)",
-                  color: "#fff",
+                  background: ui.accent,
+                  color: ui.accentText,
                   padding: "12px 28px",
                   borderRadius: "8px",
                   fontFamily: MONO,
                   fontWeight: 700,
                   fontSize: "0.9rem",
                   textDecoration: "none",
+                  boxShadow: ui.accentShadow,
                   transition: "all 0.2s",
                 }}
               >
-                Đăng nhập ngay →
+                {t("createPost.loginPromptBtn")}
               </Link>
               <Link
                 to="/signup"
                 style={{
-                  background: "var(--bg2, #ede9e0)",
-                  color: "var(--ink, #1a1612)",
+                  background: ui.subtleBg,
+                  color: ui.text,
                   padding: "12px 24px",
                   borderRadius: "8px",
                   fontFamily: MONO,
                   fontWeight: 700,
                   fontSize: "0.9rem",
                   textDecoration: "none",
-                  border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                  border: `1px solid ${ui.borderStrong}`,
                 }}
               >
-                Đăng ký tài khoản
+                {t("createPost.signupPromptBtn")}
               </Link>
             </div>
           </div>
@@ -398,7 +464,7 @@ export default function CreatePostPage() {
                 flexWrap: "wrap",
                 gap: "16px",
                 marginBottom: "28px",
-                borderBottom: "1px solid var(--border, rgba(26,22,18,0.1))",
+                borderBottom: `1px solid ${ui.border}`,
                 paddingBottom: "18px",
               }}
             >
@@ -412,36 +478,36 @@ export default function CreatePostPage() {
                     fontWeight: 700,
                     letterSpacing: "0.1em",
                     textTransform: "uppercase",
-                    color: "var(--accent, #c8410f)",
+                    color: ui.accent,
                     marginBottom: "8px",
                   }}
                 >
-                  <span style={{ width: 14, height: 2, background: "var(--accent, #c8410f)" }}></span>
-                  Cổng tác giả cộng đồng · VoltCore Author
+                  <span style={{ width: 14, height: 2, background: ui.accent }}></span>
+                  {t("createPost.portalBadge")}
                 </div>
                 <h1
                   style={{
                     fontFamily: MONO,
                     fontSize: "clamp(1.6rem, 3vw, 2.2rem)",
                     fontWeight: 800,
-                    color: "var(--ink, #1a1612)",
+                    color: ui.text,
                     lineHeight: 1.2,
                     margin: 0,
                   }}
                 >
-                  {editingId ? "⚙️ Chỉnh sửa bài viết" : "✍️ Đăng bài viết chia sẻ"}
+                  {editingId ? t("createPost.headingEdit") : t("createPost.headingNew")}
                 </h1>
               </div>
 
               {/* TABS: Soạn bài & Bài viết của tôi */}
-              <div style={{ display: "flex", gap: "8px" }}>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => setActiveTab("write")}
                   style={{
-                    background: activeTab === "write" ? "var(--ink, #1a1612)" : "var(--bg2, #ede9e0)",
-                    color: activeTab === "write" ? "#fff" : "var(--ink, #1a1612)",
-                    border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                    background: activeTab === "write" ? ui.solidBtnBg : ui.subtleBg,
+                    color: activeTab === "write" ? ui.solidBtnText : ui.text,
+                    border: `1px solid ${activeTab === "write" ? ui.solidBtnBg : ui.borderStrong}`,
                     borderRadius: "8px",
                     padding: "8px 18px",
                     fontFamily: MONO,
@@ -451,16 +517,16 @@ export default function CreatePostPage() {
                     transition: "all 0.15s",
                   }}
                 >
-                  ✍️ {editingId ? "Đang sửa bài viết" : "Soạn bài viết mới"}
+                  ✍️ {editingId ? t("createPost.tabWriteEdit") : t("createPost.tabWriteNew")}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab("my-posts")}
                   style={{
-                    background: activeTab === "my-posts" ? "var(--ink, #1a1612)" : "var(--bg2, #ede9e0)",
-                    color: activeTab === "my-posts" ? "#fff" : "var(--ink, #1a1612)",
-                    border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                    background: activeTab === "my-posts" ? ui.solidBtnBg : ui.subtleBg,
+                    color: activeTab === "my-posts" ? ui.solidBtnText : ui.text,
+                    border: `1px solid ${activeTab === "my-posts" ? ui.solidBtnBg : ui.borderStrong}`,
                     borderRadius: "8px",
                     padding: "8px 18px",
                     fontFamily: MONO,
@@ -470,7 +536,7 @@ export default function CreatePostPage() {
                     transition: "all 0.15s",
                   }}
                 >
-                  📚 Bài viết của tôi {myPosts.length > 0 ? `(${myPosts.length})` : ""}
+                  {t("createPost.tabMyPosts")} {myPosts.length > 0 ? `(${myPosts.length})` : ""}
                 </button>
               </div>
             </div>
@@ -479,11 +545,11 @@ export default function CreatePostPage() {
             {errMsg && (
               <div
                 style={{
-                  background: "#fef2f2",
-                  border: "1px solid #f87171",
+                  background: ui.dangerBg,
+                  border: `1px solid ${ui.dangerBorder}`,
                   borderRadius: "8px",
                   padding: "12px 16px",
-                  color: "#991b1b",
+                  color: ui.dangerText,
                   fontFamily: MONO,
                   fontSize: "0.85rem",
                   marginBottom: "20px",
@@ -500,11 +566,11 @@ export default function CreatePostPage() {
             {successMsg && (
               <div
                 style={{
-                  background: "#f0fdf4",
-                  border: "1px solid #4ade80",
+                  background: ui.successBg,
+                  border: `1px solid ${ui.successBorder}`,
                   borderRadius: "8px",
                   padding: "12px 16px",
-                  color: "#166534",
+                  color: ui.successText,
                   fontFamily: MONO,
                   fontSize: "0.85rem",
                   marginBottom: "20px",
@@ -524,8 +590,8 @@ export default function CreatePostPage() {
                 {/* THANH THÔNG TIN TÁC GIẢ & BẢN NHÁP */}
                 <div
                   style={{
-                    background: "#fff",
-                    border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                    background: ui.cardBg,
+                    border: `1px solid ${ui.border}`,
                     borderRadius: "12px",
                     padding: "16px 20px",
                     marginBottom: "24px",
@@ -534,6 +600,7 @@ export default function CreatePostPage() {
                     justifyContent: "space-between",
                     flexWrap: "wrap",
                     gap: "12px",
+                    boxShadow: ui.cardShadow,
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -542,8 +609,8 @@ export default function CreatePostPage() {
                         width: 38,
                         height: 38,
                         borderRadius: "50%",
-                        background: "var(--bg2, #ede9e0)",
-                        border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                        background: ui.subtleBg,
+                        border: `1px solid ${ui.borderStrong}`,
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -551,20 +618,35 @@ export default function CreatePostPage() {
                         overflow: "hidden",
                       }}
                     >
-                      <img src="/assets/icons/userlogo.svg" alt="" style={{ width: 22, height: 22 }} />
+                      <img
+                        src="/assets/icons/userlogo.svg"
+                        alt=""
+                        style={{
+                          width: 22,
+                          height: 22,
+                          filter: isDark ? "invert(1) brightness(1.1)" : "none",
+                        }}
+                      />
                     </div>
                     <div>
-                      <div style={{ fontSize: "0.78rem", color: "var(--ink3, #7a7068)" }}>Đăng bài với tên tác giả:</div>
-                      <div style={{ fontWeight: 700, fontFamily: MONO, color: "var(--ink, #1a1612)", fontSize: "0.9rem" }}>
-                        {authorName || user?.username} <span style={{ fontSize: "0.72rem", color: "var(--accent, #c8410f)", fontWeight: 500 }}>(@{user?.username})</span>
+                      <div style={{ fontSize: "0.78rem", color: ui.textMuted }}>
+                        {t("createPost.authorLabel")}
+                      </div>
+                      <div style={{ fontWeight: 700, fontFamily: MONO, color: ui.text, fontSize: "0.9rem" }}>
+                        {effectiveAuthorName || t("createPost.defaultAuthor")}{" "}
+                        {user?.username && (
+                          <span style={{ fontSize: "0.72rem", color: ui.accent, fontWeight: 500 }}>
+                            (@{user.username})
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                     {draftSavedTime && (
-                      <span style={{ fontSize: "0.74rem", color: "var(--ink3, #7a7068)" }}>
-                        Bản nháp đã lưu: <strong>{draftSavedTime}</strong>
+                      <span style={{ fontSize: "0.74rem", color: ui.textMuted }}>
+                        {t("createPost.draftSaved", { time: draftSavedTime })}
                       </span>
                     )}
 
@@ -572,18 +654,19 @@ export default function CreatePostPage() {
                       type="button"
                       onClick={handleSaveDraft}
                       style={{
-                        background: "var(--bg2, #ede9e0)",
-                        border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                        background: ui.subtleBg,
+                        border: `1px solid ${ui.borderStrong}`,
                         borderRadius: "6px",
                         padding: "6px 14px",
                         fontFamily: MONO,
                         fontSize: "0.76rem",
                         fontWeight: 600,
-                        color: "var(--ink, #1a1612)",
+                        color: ui.text,
                         cursor: "pointer",
+                        transition: "all 0.15s",
                       }}
                     >
-                      💾 Lưu nháp
+                      {t("createPost.saveDraftBtn")}
                     </button>
 
                     {editingId ? (
@@ -591,36 +674,38 @@ export default function CreatePostPage() {
                         type="button"
                         onClick={handleCancelEdit}
                         style={{
-                          background: "none",
-                          border: "1px solid #f87171",
-                          color: "#991b1b",
+                          background: ui.dangerBg,
+                          border: `1px solid ${ui.dangerBorder}`,
+                          color: ui.dangerText,
                           borderRadius: "6px",
                           padding: "6px 14px",
                           fontFamily: MONO,
                           fontSize: "0.76rem",
                           fontWeight: 600,
                           cursor: "pointer",
+                          transition: "all 0.15s",
                         }}
                       >
-                        ❌ Hủy sửa
+                        {t("createPost.cancelEditBtn")}
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={handleResetForm}
                         style={{
-                          background: "none",
-                          border: "1px solid var(--border, rgba(26,22,18,0.15))",
-                          color: "var(--ink3, #7a7068)",
+                          background: ui.outlineBg,
+                          border: `1px solid ${ui.borderStrong}`,
+                          color: ui.textSub,
                           borderRadius: "6px",
                           padding: "6px 14px",
                           fontFamily: MONO,
                           fontSize: "0.76rem",
-                          fontWeight: 500,
+                          fontWeight: 600,
                           cursor: "pointer",
+                          transition: "all 0.15s",
                         }}
                       >
-                        🔄 Làm mới
+                        {t("createPost.resetFormBtn")}
                       </button>
                     )}
                   </div>
@@ -629,12 +714,12 @@ export default function CreatePostPage() {
                 {/* KHUNG NHẬP CƠ BẢN: TIÊU ĐỀ & CHUYÊN MỤC */}
                 <div
                   style={{
-                    background: "#fff",
-                    border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                    background: ui.cardBg,
+                    border: `1px solid ${ui.border}`,
                     borderRadius: "14px",
                     padding: "24px 26px",
                     marginBottom: "24px",
-                    boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+                    boxShadow: ui.cardShadow,
                   }}
                 >
                   <div style={{ display: "grid", gap: "20px" }}>
@@ -646,19 +731,19 @@ export default function CreatePostPage() {
                           fontFamily: MONO,
                           fontSize: "0.82rem",
                           fontWeight: 700,
-                          color: "var(--ink, #1a1612)",
+                          color: ui.text,
                           marginBottom: "8px",
                           textTransform: "uppercase",
                           letterSpacing: "0.04em",
                         }}
                       >
-                        Tiêu đề bài viết <span style={{ color: "var(--accent, #c8410f)" }}>*</span>
+                        {t("createPost.fieldTitle")} <span style={{ color: ui.accent }}>*</span>
                       </label>
                       <input
                         type="text"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        placeholder="vd: Hướng dẫn lập trình ESP32 kết nối MQTT Broker qua WiFi..."
+                        placeholder={t("createPost.fieldTitlePlaceholder")}
                         required
                         style={{
                           width: "100%",
@@ -667,9 +752,9 @@ export default function CreatePostPage() {
                           fontFamily: MONO,
                           fontSize: "1rem",
                           fontWeight: 700,
-                          color: "var(--ink, #1a1612)",
-                          background: "var(--bg, #f5f2ec)",
-                          border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                          color: ui.text,
+                          background: ui.inputBg,
+                          border: `1px solid ${ui.borderStrong}`,
                           borderRadius: "8px",
                           outline: "none",
                         }}
@@ -677,7 +762,7 @@ export default function CreatePostPage() {
                     </div>
 
                     {/* HÀNG 2 CỘT: CHUYÊN MỤC & THỜI GIAN ĐỌC */}
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "16px" }}>
                       <div>
                         <label
                           style={{
@@ -685,13 +770,13 @@ export default function CreatePostPage() {
                             fontFamily: MONO,
                             fontSize: "0.82rem",
                             fontWeight: 700,
-                            color: "var(--ink, #1a1612)",
+                            color: ui.text,
                             marginBottom: "8px",
                             textTransform: "uppercase",
                             letterSpacing: "0.04em",
                           }}
                         >
-                          Chuyên mục bài viết <span style={{ color: "var(--accent, #c8410f)" }}>*</span>
+                          {t("createPost.fieldCategory")} <span style={{ color: ui.accent }}>*</span>
                         </label>
                         <select
                           value={category}
@@ -702,16 +787,20 @@ export default function CreatePostPage() {
                             padding: "11px 14px",
                             fontFamily: MONO,
                             fontSize: "0.85rem",
-                            color: "var(--ink, #1a1612)",
-                            background: "var(--bg, #f5f2ec)",
-                            border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                            color: ui.text,
+                            background: ui.inputBg,
+                            border: `1px solid ${ui.borderStrong}`,
                             borderRadius: "8px",
                             outline: "none",
                             cursor: "pointer",
                           }}
                         >
-                          {CATEGORIES.map((cat) => (
-                            <option key={cat.key} value={cat.key}>
+                          {categories.map((cat) => (
+                            <option
+                              key={cat.key}
+                              value={cat.key}
+                              style={{ background: ui.cardBg, color: ui.text }}
+                            >
                               {cat.label}
                             </option>
                           ))}
@@ -725,29 +814,29 @@ export default function CreatePostPage() {
                             fontFamily: MONO,
                             fontSize: "0.82rem",
                             fontWeight: 700,
-                            color: "var(--ink, #1a1612)",
+                            color: ui.text,
                             marginBottom: "8px",
                             textTransform: "uppercase",
                             letterSpacing: "0.04em",
                           }}
                         >
-                          Thời gian đọc ước tính (Phút)
+                          {t("createPost.fieldMinutes")}
                         </label>
                         <input
                           type="number"
                           min="1"
                           max="120"
                           value={minutes}
-                          onChange={(e) => setMinutes(Math.max(1, parseInt(e.target.value) || 1))}
+                          onChange={(e) => setMinutes(Math.max(1, parseInt(e.target.value, 10) || 1))}
                           style={{
                             width: "100%",
                             boxSizing: "border-box",
                             padding: "11px 14px",
                             fontFamily: MONO,
                             fontSize: "0.85rem",
-                            color: "var(--ink, #1a1612)",
-                            background: "var(--bg, #f5f2ec)",
-                            border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                            color: ui.text,
+                            background: ui.inputBg,
+                            border: `1px solid ${ui.borderStrong}`,
                             borderRadius: "8px",
                             outline: "none",
                           }}
@@ -763,28 +852,28 @@ export default function CreatePostPage() {
                           fontFamily: MONO,
                           fontSize: "0.82rem",
                           fontWeight: 700,
-                          color: "var(--ink, #1a1612)",
+                          color: ui.text,
                           marginBottom: "8px",
                           textTransform: "uppercase",
                           letterSpacing: "0.04em",
                         }}
                       >
-                        Tóm tắt ngắn (Excerpt)
+                        {t("createPost.fieldExcerpt")}
                       </label>
                       <textarea
                         rows={2}
                         value={excerpt}
                         onChange={(e) => setExcerpt(e.target.value)}
-                        placeholder="Mô tả súc tích nội dung chính của bài viết (hiển thị trên thẻ bài và kết quả tìm kiếm)..."
+                        placeholder={t("createPost.fieldExcerptPlaceholder")}
                         style={{
                           width: "100%",
                           boxSizing: "border-box",
                           padding: "10px 14px",
                           fontFamily: MONO,
                           fontSize: "0.85rem",
-                          color: "var(--ink, #1a1612)",
-                          background: "var(--bg, #f5f2ec)",
-                          border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                          color: ui.text,
+                          background: ui.inputBg,
+                          border: `1px solid ${ui.borderStrong}`,
                           borderRadius: "8px",
                           outline: "none",
                           resize: "vertical",
@@ -801,13 +890,13 @@ export default function CreatePostPage() {
                           fontFamily: MONO,
                           fontSize: "0.82rem",
                           fontWeight: 700,
-                          color: "var(--ink, #1a1612)",
+                          color: ui.text,
                           marginBottom: "8px",
                           textTransform: "uppercase",
                           letterSpacing: "0.04em",
                         }}
                       >
-                        Ảnh bìa bài viết (Cover Image)
+                        {t("createPost.fieldCover")}
                       </label>
 
                       <div
@@ -816,8 +905,8 @@ export default function CreatePostPage() {
                           flexDirection: "column",
                           gap: "12px",
                           padding: "16px",
-                          background: "var(--bg, #f5f2ec)",
-                          border: "1px dashed var(--border, rgba(26,22,18,0.25))",
+                          background: ui.inputBg,
+                          border: `1px dashed ${ui.dashedBorder}`,
                           borderRadius: "10px",
                         }}
                       >
@@ -827,17 +916,18 @@ export default function CreatePostPage() {
                               display: "inline-flex",
                               alignItems: "center",
                               gap: "8px",
-                              background: "var(--ink, #1a1612)",
-                              color: "#fff",
+                              background: ui.solidBtnBg,
+                              color: ui.solidBtnText,
                               padding: "9px 18px",
                               borderRadius: "6px",
                               fontFamily: MONO,
                               fontSize: "0.8rem",
                               fontWeight: 700,
                               cursor: "pointer",
+                              transition: "all 0.15s",
                             }}
                           >
-                            <span>📁</span> Chọn ảnh từ máy tính
+                            {t("createPost.uploadCoverBtn")}
                             <input
                               type="file"
                               accept="image/*"
@@ -846,24 +936,26 @@ export default function CreatePostPage() {
                             />
                           </label>
 
-                          <span style={{ fontSize: "0.78rem", color: "var(--ink3, #7a7068)" }}>
-                            hoặc dán đường dẫn ảnh:
+                          <span style={{ fontSize: "0.78rem", color: ui.textMuted }}>
+                            {t("createPost.orPasteUrl")}
                           </span>
 
                           <input
                             type="text"
                             value={img.startsWith("data:") ? "" : img}
                             onChange={(e) => setImg(e.target.value)}
-                            placeholder="https://... hoặc /assets/img/..."
+                            placeholder={t("createPost.coverUrlPlaceholder")}
                             style={{
                               flex: 1,
                               minWidth: "220px",
                               padding: "9px 12px",
                               fontFamily: MONO,
                               fontSize: "0.8rem",
-                              background: "#fff",
-                              border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                              color: ui.text,
+                              background: ui.cardBg,
+                              border: `1px solid ${ui.borderStrong}`,
                               borderRadius: "6px",
+                              outline: "none",
                             }}
                           />
 
@@ -872,9 +964,9 @@ export default function CreatePostPage() {
                               type="button"
                               onClick={() => setImg("")}
                               style={{
-                                background: "none",
-                                border: "1px solid #f87171",
-                                color: "#991b1b",
+                                background: ui.dangerBg,
+                                border: `1px solid ${ui.dangerBorder}`,
+                                color: ui.dangerText,
                                 borderRadius: "6px",
                                 padding: "8px 12px",
                                 fontFamily: MONO,
@@ -883,7 +975,7 @@ export default function CreatePostPage() {
                                 cursor: "pointer",
                               }}
                             >
-                              Xóa ảnh
+                              {t("createPost.removeCoverBtn")}
                             </button>
                           )}
                         </div>
@@ -891,18 +983,18 @@ export default function CreatePostPage() {
                         {/* PREVIEW ẢNH BÌA */}
                         {img && (
                           <div style={{ marginTop: "8px" }}>
-                            <div style={{ fontSize: "0.72rem", color: "var(--ink3, #7a7068)", marginBottom: "4px" }}>
-                              Xem trước ảnh bìa:
+                            <div style={{ fontSize: "0.72rem", color: ui.textMuted, marginBottom: "4px" }}>
+                              {t("createPost.coverPreviewLabel")}
                             </div>
                             <img
                               src={img}
-                              alt="Ảnh bìa bài viết"
+                              alt={t("createPost.coverAlt")}
                               style={{
                                 width: "100%",
                                 maxHeight: "240px",
                                 objectFit: "cover",
                                 borderRadius: "8px",
-                                border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                                border: `1px solid ${ui.borderStrong}`,
                               }}
                             />
                           </div>
@@ -918,59 +1010,63 @@ export default function CreatePostPage() {
                           fontFamily: MONO,
                           fontSize: "0.82rem",
                           fontWeight: 700,
-                          color: "var(--ink, #1a1612)",
+                          color: ui.text,
                           marginBottom: "8px",
                           textTransform: "uppercase",
                           letterSpacing: "0.04em",
                         }}
                       >
-                        Thẻ phân loại (Tags, cách nhau bởi dấu phẩy)
+                        {t("createPost.fieldTags")}
                       </label>
                       <input
                         type="text"
                         value={tags}
                         onChange={(e) => setTags(e.target.value)}
-                        placeholder="vd: ESP32, Arduino, MQTT, WiFi"
+                        placeholder={t("createPost.fieldTagsPlaceholder")}
                         style={{
                           width: "100%",
                           boxSizing: "border-box",
                           padding: "10px 14px",
                           fontFamily: MONO,
                           fontSize: "0.85rem",
-                          color: "var(--ink, #1a1612)",
-                          background: "var(--bg, #f5f2ec)",
-                          border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                          color: ui.text,
+                          background: ui.inputBg,
+                          border: `1px solid ${ui.borderStrong}`,
                           borderRadius: "8px",
                           outline: "none",
                           marginBottom: "10px",
                         }}
                       />
 
-                      {/* Gợi ý tags nhanh */}
+                      {/* Gợi ý tags nhanh (bấm để chọn hoặc bỏ chọn) */}
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
-                        <span style={{ fontSize: "0.72rem", color: "var(--ink3, #7a7068)", marginRight: "4px" }}>
-                          Gợi ý thẻ nhanh:
+                        <span style={{ fontSize: "0.72rem", color: ui.textMuted, marginRight: "4px" }}>
+                          {t("createPost.suggestedTagsLabel")}
                         </span>
-                        {SUGGESTED_TAGS.map((tagItem) => (
-                          <button
-                            key={tagItem}
-                            type="button"
-                            onClick={() => handleAddTag(tagItem)}
-                            style={{
-                              background: "var(--bg2, #ede9e0)",
-                              border: "1px solid var(--border, rgba(26,22,18,0.1))",
-                              borderRadius: "100px",
-                              padding: "3px 10px",
-                              fontFamily: MONO,
-                              fontSize: "0.7rem",
-                              color: "var(--ink2, #3d3630)",
-                              cursor: "pointer",
-                              transition: "all 0.15s",
-                            }}
-                          >
-                            + {tagItem}
-                          </button>
-                        ))}
+                        {SUGGESTED_TAGS.map((tagItem) => {
+                          const selected = activeTagList.includes(tagItem);
+                          return (
+                            <button
+                              key={tagItem}
+                              type="button"
+                              onClick={() => handleToggleTag(tagItem)}
+                              style={{
+                                background: selected ? ui.accentSoftBg : ui.subtleBg,
+                                border: `1px solid ${selected ? ui.accent : ui.borderStrong}`,
+                                borderRadius: "100px",
+                                padding: "3px 10px",
+                                fontFamily: MONO,
+                                fontSize: "0.7rem",
+                                fontWeight: selected ? 700 : 500,
+                                color: selected ? ui.accent : ui.textSub,
+                                cursor: "pointer",
+                                transition: "all 0.15s",
+                              }}
+                            >
+                              {selected ? `✓ ${tagItem}` : `+ ${tagItem}`}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -983,7 +1079,7 @@ export default function CreatePostPage() {
                       fontFamily: MONO,
                       fontSize: "0.95rem",
                       fontWeight: 800,
-                      color: "var(--ink, #1a1612)",
+                      color: ui.text,
                       marginBottom: "12px",
                       display: "flex",
                       alignItems: "center",
@@ -991,7 +1087,7 @@ export default function CreatePostPage() {
                     }}
                   >
                     <span>⚡</span>
-                    <span>Nội dung chi tiết bài viết (Dựng từng khối với tính năng định dạng &amp; xem trước chuẩn blog):</span>
+                    <span>{t("createPost.contentBuilderLabel")}</span>
                   </div>
 
                   <ArticleContentBuilder
@@ -1003,8 +1099,8 @@ export default function CreatePostPage() {
                 {/* 3. NÚT SUBMIT ĐĂNG BÀI */}
                 <div
                   style={{
-                    background: "#fff",
-                    border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                    background: ui.cardBg,
+                    border: `1px solid ${ui.border}`,
                     borderRadius: "14px",
                     padding: "20px 24px",
                     display: "flex",
@@ -1012,42 +1108,43 @@ export default function CreatePostPage() {
                     justifyContent: "space-between",
                     flexWrap: "wrap",
                     gap: "14px",
-                    boxShadow: "0 4px 16px rgba(0,0,0,0.04)",
+                    boxShadow: ui.cardShadow,
                   }}
                 >
-                  <div style={{ fontSize: "0.8rem", color: "var(--ink3, #7a7068)" }}>
+                  <div style={{ fontSize: "0.8rem", color: ui.textMuted }}>
                     {editingId ? (
-                      <span>Đang cập nhật bài viết sẵn có. Bấm để lưu thay đổi.</span>
+                      <span>{t("createPost.submitNoticeEdit")}</span>
                     ) : (
-                      <span>Bài viết của bạn sẽ được hiển thị công khai ngay sau khi đăng.</span>
+                      <span>{t("createPost.submitNoticeNew")}</span>
                     )}
                   </div>
 
-                  <div style={{ display: "flex", gap: "12px" }}>
+                  <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
                     <button
                       type="button"
                       onClick={handleSaveDraft}
                       style={{
-                        background: "var(--bg2, #ede9e0)",
-                        border: "1px solid var(--border, rgba(26,22,18,0.15))",
+                        background: ui.subtleBg,
+                        border: `1px solid ${ui.borderStrong}`,
                         borderRadius: "8px",
                         padding: "12px 22px",
                         fontFamily: MONO,
                         fontSize: "0.85rem",
                         fontWeight: 700,
-                        color: "var(--ink, #1a1612)",
+                        color: ui.text,
                         cursor: "pointer",
+                        transition: "all 0.15s",
                       }}
                     >
-                      💾 Lưu nháp
+                      {t("createPost.saveDraftBtn")}
                     </button>
 
                     <button
                       type="submit"
                       disabled={submitting}
                       style={{
-                        background: "var(--accent, #c8410f)",
-                        color: "#fff",
+                        background: ui.accent,
+                        color: ui.accentText,
                         border: "none",
                         borderRadius: "8px",
                         padding: "12px 32px",
@@ -1055,11 +1152,16 @@ export default function CreatePostPage() {
                         fontSize: "0.92rem",
                         fontWeight: 800,
                         cursor: submitting ? "not-allowed" : "pointer",
-                        boxShadow: "0 4px 14px rgba(200, 65, 15, 0.3)",
+                        opacity: submitting ? 0.75 : 1,
+                        boxShadow: ui.accentShadow,
                         transition: "all 0.15s",
                       }}
                     >
-                      {submitting ? "Đang gửi bài viết..." : editingId ? "💾 Cập nhật bài viết →" : "🚀 Đăng bài viết ngay →"}
+                      {submitting
+                        ? t("createPost.submitting")
+                        : editingId
+                        ? t("createPost.submitBtnEdit")
+                        : t("createPost.submitBtnNew")}
                     </button>
                   </div>
                 </div>
@@ -1070,11 +1172,11 @@ export default function CreatePostPage() {
             {activeTab === "my-posts" && (
               <div
                 style={{
-                  background: "#fff",
-                  border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                  background: ui.cardBg,
+                  border: `1px solid ${ui.border}`,
                   borderRadius: "14px",
                   padding: "26px",
-                  boxShadow: "0 2px 10px rgba(0,0,0,0.03)",
+                  boxShadow: ui.cardShadow,
                 }}
               >
                 <div
@@ -1082,8 +1184,10 @@ export default function CreatePostPage() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "12px",
                     marginBottom: "20px",
-                    borderBottom: "1px solid var(--border, rgba(26,22,18,0.1))",
+                    borderBottom: `1px solid ${ui.border}`,
                     paddingBottom: "12px",
                   }}
                 >
@@ -1092,11 +1196,11 @@ export default function CreatePostPage() {
                       fontFamily: MONO,
                       fontSize: "1.1rem",
                       fontWeight: 700,
-                      color: "var(--ink, #1a1612)",
+                      color: ui.text,
                       margin: 0,
                     }}
                   >
-                    Danh sách bài viết bạn đã đăng ({myPosts.length})
+                    {t("createPost.myPostsTitle", { count: myPosts.length })}
                   </h3>
 
                   <button
@@ -1106,8 +1210,8 @@ export default function CreatePostPage() {
                       setActiveTab("write");
                     }}
                     style={{
-                      background: "var(--accent, #c8410f)",
-                      color: "#fff",
+                      background: ui.accent,
+                      color: ui.accentText,
                       border: "none",
                       borderRadius: "6px",
                       padding: "8px 16px",
@@ -1115,31 +1219,33 @@ export default function CreatePostPage() {
                       fontSize: "0.78rem",
                       fontWeight: 700,
                       cursor: "pointer",
+                      boxShadow: ui.accentShadow,
+                      transition: "all 0.15s",
                     }}
                   >
-                    + Viết bài mới
+                    {t("createPost.newPostBtn")}
                   </button>
                 </div>
 
                 {loadingPosts ? (
-                  <div style={{ textAlign: "center", padding: "40px", color: "var(--ink3, #7a7068)", fontFamily: MONO }}>
-                    Đang tải danh sách bài viết...
+                  <div style={{ textAlign: "center", padding: "40px", color: ui.textMuted, fontFamily: MONO }}>
+                    {t("createPost.loadingPosts")}
                   </div>
                 ) : myPosts.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "50px 20px" }}>
                     <div style={{ fontSize: "3rem", marginBottom: "12px" }}>📝</div>
-                    <div style={{ fontFamily: MONO, fontWeight: 700, fontSize: "1.05rem", color: "var(--ink, #1a1612)", marginBottom: "8px" }}>
-                      Bạn chưa đăng bài viết nào
+                    <div style={{ fontFamily: MONO, fontWeight: 700, fontSize: "1.05rem", color: ui.text, marginBottom: "8px" }}>
+                      {t("createPost.emptyPostsTitle")}
                     </div>
-                    <p style={{ color: "var(--ink2, #3d3630)", fontSize: "0.88rem", marginBottom: "20px" }}>
-                      Hãy bắt đầu chia sẻ dự án, thủ thuật lập trình hoặc đánh giá linh kiện đầu tiên của bạn!
+                    <p style={{ color: ui.textSub, fontSize: "0.88rem", marginBottom: "20px" }}>
+                      {t("createPost.emptyPostsDesc")}
                     </p>
                     <button
                       type="button"
                       onClick={() => setActiveTab("write")}
                       style={{
-                        background: "var(--accent, #c8410f)",
-                        color: "#fff",
+                        background: ui.accent,
+                        color: ui.accentText,
                         border: "none",
                         borderRadius: "8px",
                         padding: "10px 24px",
@@ -1147,9 +1253,11 @@ export default function CreatePostPage() {
                         fontWeight: 700,
                         fontSize: "0.85rem",
                         cursor: "pointer",
+                        boxShadow: ui.accentShadow,
+                        transition: "all 0.15s",
                       }}
                     >
-                      Bắt đầu viết bài ngay →
+                      {t("createPost.startWritingBtn")}
                     </button>
                   </div>
                 ) : (
@@ -1162,27 +1270,27 @@ export default function CreatePostPage() {
                           alignItems: "center",
                           justifyContent: "space-between",
                           padding: "16px 18px",
-                          background: "var(--bg, #f5f2ec)",
-                          border: "1px solid var(--border, rgba(26,22,18,0.12))",
+                          background: ui.inputBg,
+                          border: `1px solid ${ui.border}`,
                           borderRadius: "10px",
                           gap: "16px",
                           flexWrap: "wrap",
                         }}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "260px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "240px" }}>
                           {/* Thumbnail */}
                           <div
                             style={{
                               width: 68,
                               height: 52,
                               borderRadius: "6px",
-                              background: "var(--bg2, #ede9e0)",
+                              background: ui.subtleBg,
                               overflow: "hidden",
                               flexShrink: 0,
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
-                              border: "1px solid var(--border, rgba(26,22,18,0.1))",
+                              border: `1px solid ${ui.borderStrong}`,
                             }}
                           >
                             {post.img ? (
@@ -1200,56 +1308,104 @@ export default function CreatePostPage() {
                           </div>
 
                           <div>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                              <span
-                                style={{
-                                  fontSize: "0.68rem",
-                                  fontWeight: 700,
-                                  color: "var(--accent, #c8410f)",
-                                  background: "var(--bg2, #ede9e0)",
-                                  padding: "2px 8px",
-                                  borderRadius: "4px",
-                                  textTransform: "uppercase",
-                                }}
-                              >
-                                {post.category}
-                              </span>
-                              <span style={{ fontSize: "0.72rem", color: "var(--ink3, #7a7068)" }}>
-                                {post.published} · {post.minutes || 5} phút đọc
-                              </span>
-                            </div>
+                            {(() => {
+                              const status = post.approvalStatus || "approved";
+                              const statusBadge =
+                                status === "pending"
+                                  ? {
+                                      label: t("createPost.statusPending"),
+                                      bg: "var(--status-warn-bg)",
+                                      border: "var(--status-warn-border)",
+                                      color: "var(--status-warn)",
+                                    }
+                                  : status === "rejected"
+                                  ? {
+                                      label: t("createPost.statusRejected"),
+                                      bg: ui.dangerBg,
+                                      border: ui.dangerBorder,
+                                      color: ui.dangerText,
+                                    }
+                                  : {
+                                      label: t("createPost.statusApproved"),
+                                      bg: ui.successBg,
+                                      border: ui.successBorder,
+                                      color: ui.successText,
+                                    };
 
-                            <Link
-                              to={`/blog/${post.slug}`}
-                              style={{
-                                fontFamily: MONO,
-                                fontWeight: 700,
-                                fontSize: "0.95rem",
-                                color: "var(--ink, #1a1612)",
-                                textDecoration: "none",
-                                display: "block",
-                                lineHeight: "1.35",
-                              }}
-                            >
-                              {post.title}
-                            </Link>
+                              return (
+                                <>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px", flexWrap: "wrap" }}>
+                                    <span
+                                      style={{
+                                        fontSize: "0.68rem",
+                                        fontWeight: 700,
+                                        color: statusBadge.color,
+                                        background: statusBadge.bg,
+                                        border: `1px solid ${statusBadge.border}`,
+                                        padding: "2px 8px",
+                                        borderRadius: "4px",
+                                      }}
+                                    >
+                                      {statusBadge.label}
+                                    </span>
+                                    <span
+                                      style={{
+                                        fontSize: "0.68rem",
+                                        fontWeight: 700,
+                                        color: ui.accent,
+                                        background: ui.accentSoftBg,
+                                        padding: "2px 8px",
+                                        borderRadius: "4px",
+                                        textTransform: "uppercase",
+                                      }}
+                                    >
+                                      {post.category}
+                                    </span>
+                                    <span style={{ fontSize: "0.72rem", color: ui.textMuted }}>
+                                      {post.published} · {post.minutes || 5} {t("common.minRead")}
+                                    </span>
+                                  </div>
 
-                            <div style={{ fontSize: "0.74rem", color: "var(--ink3, #7a7068)", marginTop: "4px" }}>
-                              👁️ {post.reads || 0} lượt đọc
-                            </div>
+                                  <Link
+                                    to={`/blog/${post.slug}`}
+                                    style={{
+                                      fontFamily: MONO,
+                                      fontWeight: 700,
+                                      fontSize: "0.95rem",
+                                      color: ui.text,
+                                      textDecoration: "none",
+                                      display: "block",
+                                      lineHeight: "1.35",
+                                    }}
+                                  >
+                                    {post.title}
+                                  </Link>
+
+                                  {status === "rejected" && post.rejectionReason && (
+                                    <div style={{ fontSize: "0.74rem", color: ui.dangerText, marginTop: "4px" }}>
+                                      {t("createPost.rejectionReasonLabel")} {post.rejectionReason}
+                                    </div>
+                                  )}
+
+                                  <div style={{ fontSize: "0.74rem", color: ui.textMuted, marginTop: "4px" }}>
+                                    👁️ {post.reads || 0} {t("common.reads")}
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                         </div>
 
                         {/* HÀNH ĐỘNG: XEM, SỬA, XÓA */}
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                           <Link
                             to={`/blog/${post.slug}`}
                             target="_blank"
                             rel="noreferrer"
                             style={{
-                              background: "#fff",
-                              border: "1px solid var(--border, rgba(26,22,18,0.15))",
-                              color: "var(--ink, #1a1612)",
+                              background: ui.outlineBg,
+                              border: `1px solid ${ui.borderStrong}`,
+                              color: ui.text,
                               borderRadius: "6px",
                               padding: "6px 14px",
                               fontFamily: MONO,
@@ -1261,16 +1417,16 @@ export default function CreatePostPage() {
                               gap: "4px",
                             }}
                           >
-                            👁️ Xem bài
+                            {t("createPost.viewPostBtn")}
                           </Link>
 
                           <button
                             type="button"
                             onClick={() => handleStartEdit(post)}
                             style={{
-                              background: "var(--bg2, #ede9e0)",
-                              border: "1px solid var(--border, rgba(26,22,18,0.15))",
-                              color: "var(--ink, #1a1612)",
+                              background: ui.subtleBg,
+                              border: `1px solid ${ui.borderStrong}`,
+                              color: ui.text,
                               borderRadius: "6px",
                               padding: "6px 14px",
                               fontFamily: MONO,
@@ -1279,16 +1435,16 @@ export default function CreatePostPage() {
                               cursor: "pointer",
                             }}
                           >
-                            ✏️ Sửa
+                            {t("createPost.editPostBtn")}
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleDeletePost(post._id, post.title)}
                             style={{
-                              background: "rgba(239, 68, 68, 0.08)",
-                              border: "1px solid rgba(239, 68, 68, 0.3)",
-                              color: "#dc2626",
+                              background: ui.dangerBg,
+                              border: `1px solid ${ui.dangerBorder}`,
+                              color: ui.dangerText,
                               borderRadius: "6px",
                               padding: "6px 12px",
                               fontFamily: MONO,
@@ -1297,7 +1453,7 @@ export default function CreatePostPage() {
                               cursor: "pointer",
                             }}
                           >
-                            🗑️ Xóa
+                            {t("createPost.deletePostBtn")}
                           </button>
                         </div>
                       </div>
@@ -1308,7 +1464,7 @@ export default function CreatePostPage() {
             )}
           </div>
         )}
-      </div>
+      </main>
 
       <Footer />
     </>

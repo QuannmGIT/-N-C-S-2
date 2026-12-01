@@ -1,9 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
 import { vnd } from "../lib/format.js";
 import { api } from "../lib/api.js";
+import { useTheme } from "../lib/theme.jsx";
 import { usePageStylesheets } from "../lib/usePageStyles.js";
 
 const MONO = "'JetBrains Mono', monospace";
@@ -15,15 +16,58 @@ export default function PaymentInvoicePage() {
   ]);
 
   const { orderCode } = useParams();
+  const { isDark } = useTheme();
 
   const [order, setOrder] = useState(null);
   const [bankConfig, setBankConfig] = useState(null);
   const [qrImageUrl, setQrImageUrl] = useState("");
   const [loading, setLoading] = useState(true);
-  const [verifying, setVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [copiedKey, setCopiedKey] = useState(null);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+
+  // Trạng thái tự động đối soát thanh toán 24/7
+  const [checkingNow, setCheckingNow] = useState(false);
+  const [lastCheckedTime, setLastCheckedTime] = useState("");
+  const [gatewayConfigured, setGatewayConfigured] = useState(false);
+
+  const ui = {
+    text: "var(--text)",
+    heading: "var(--text-heading)",
+    muted: "var(--text-muted)",
+    accent: "var(--accent)",
+    accentSoftBg: "var(--accent-soft)",
+    accentBorder: "var(--accent-border)",
+    cardBg: "var(--card-solid)",
+    cardBorder: "var(--border)",
+    cardShadow: "var(--shadow-card)",
+    innerBg: "var(--input-bg)",
+    innerBorder: "var(--border)",
+    dividerSoft: "var(--border)",
+    dividerItem: "var(--border2)",
+    dividerDashed: "var(--border-dashed)",
+    green: "var(--green)",
+    paidText: "var(--status-ok)",
+    paidBg: "var(--status-ok-bg)",
+    paidBorder: "var(--status-ok)",
+    amber: "var(--status-warn)",
+    amberNoteText: "var(--status-warn-text)",
+    amberNoteBg: "var(--status-warn-bg)",
+    amberNoteBorder: "var(--status-warn-border)",
+    autoBoxBg: "var(--accent-soft)",
+    autoBoxBorder: "var(--accent-border)",
+    autoSpinnerTrack: "var(--border-strong)",
+    btnPrimaryBg: "var(--accent)",
+    btnPrimaryText: "var(--accent-contrast)",
+    btnSecondaryBg: "var(--subtle-bg)",
+    btnSecondaryBorder: "var(--border-strong)",
+    btnSecondaryText: "var(--text)",
+    copyBtnBg: "var(--subtle-bg)",
+    copyBtnText: "var(--text)",
+    qrBorder: "var(--accent)",
+    qrShadow: "var(--accent-shadow)",
+    errorText: "var(--status-err)",
+  };
 
   useEffect(() => {
     document.title = `Hóa đơn ${orderCode || ""} – VoltCore Electronics`;
@@ -33,9 +77,10 @@ export default function PaymentInvoicePage() {
   useEffect(() => {
     if (!orderCode) return;
 
-    setLoading(true);
+    let cancelled = false;
     api(`/api/orders/${orderCode}`)
       .then(async (res) => {
+        if (cancelled) return;
         if (!res.ok) {
           setErrorMsg(res.data?.error || "Không tìm thấy hóa đơn đơn hàng");
           return;
@@ -44,6 +89,7 @@ export default function PaymentInvoicePage() {
         const ord = res.data.order;
         setOrder(ord);
         setBankConfig(res.data.bankConfig);
+        setGatewayConfigured(Boolean(res.data.gatewayConfigured));
 
         if (ord.paymentStatus === "PAID") {
           setPaymentSuccess(true);
@@ -64,7 +110,7 @@ export default function PaymentInvoicePage() {
               orderCode: ord.orderCode,
             },
           });
-          if (qrRes.ok && (qrRes.data?.qrDataURL || qrRes.data?.directImageUrl)) {
+          if (!cancelled && qrRes.ok && (qrRes.data?.qrDataURL || qrRes.data?.directImageUrl)) {
             setQrImageUrl(qrRes.data.qrDataURL || qrRes.data.directImageUrl);
           }
         } catch {
@@ -72,36 +118,87 @@ export default function PaymentInvoicePage() {
         }
       })
       .catch((err) => {
-        setErrorMsg(err?.message || "Lỗi khi tải thông tin đơn hàng");
+        if (!cancelled) {
+          setErrorMsg(err?.message || "Lỗi khi tải thông tin đơn hàng");
+        }
       })
       .finally(() => {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [orderCode]);
+
+  // Hàm gọi API kiểm tra biến động số dư tự động
+  const runAutoPaymentCheck = useCallback(
+    async (signal) => {
+      if (!orderCode) return;
+      try {
+        setCheckingNow(true);
+        const res = await api(`/api/orders/${orderCode}/check-payment`, undefined, signal);
+        if (res.ok && res.data) {
+          setLastCheckedTime(
+            new Date().toLocaleTimeString("vi-VN", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            })
+          );
+          if (res.data.gatewayConfigured !== undefined) {
+            setGatewayConfigured(Boolean(res.data.gatewayConfigured));
+          }
+          if (res.data.order) {
+            setOrder(res.data.order);
+          }
+          if (res.data.paid || res.data.paymentStatus === "PAID") {
+            setPaymentSuccess(true);
+          }
+        }
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời trong chu kỳ quét tự động
+      } finally {
+        setCheckingNow(false);
+      }
+    },
+    [orderCode]
+  );
+
+  // Chu kỳ tự động quét thanh toán mỗi 3 giây cho đến khi đơn được thanh toán hoặc bị hủy
+  const isOrderSettled =
+    paymentSuccess ||
+    order?.paymentStatus === "PAID" ||
+    order?.status === "CANCELLED";
+
+  useEffect(() => {
+    if (!orderCode || loading || !order || isOrderSettled) return;
+
+    const controller = new AbortController();
+
+    // Quét lần đầu sau 1.2 giây, sau đó lặp lại đều đặn mỗi 3 giây
+    const initialTimer = setTimeout(() => {
+      runAutoPaymentCheck(controller.signal);
+    }, 1200);
+
+    const intervalId = setInterval(() => {
+      runAutoPaymentCheck(controller.signal);
+    }, 3000);
+
+    return () => {
+      controller.abort();
+      clearTimeout(initialTimer);
+      clearInterval(intervalId);
+    };
+  }, [orderCode, loading, order, isOrderSettled, runAutoPaymentCheck]);
 
   // Sao chép nội dung vào Clipboard
   const handleCopy = (text, key) => {
     navigator.clipboard.writeText(text);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 2000);
-  };
-
-  // Xác nhận đã thanh toán
-  const handleConfirmPaid = async () => {
-    try {
-      setVerifying(true);
-      const res = await api(`/api/orders/${orderCode}/pay`, { method: "POST" });
-      if (res.ok) {
-        setOrder(res.data.order);
-        setPaymentSuccess(true);
-      } else {
-        alert(res.data?.error || "Không thể cập nhật trạng thái thanh toán");
-      }
-    } catch {
-      alert("Lỗi kết nối khi xác nhận thanh toán");
-    } finally {
-      setVerifying(false);
-    }
   };
 
   // Tải ảnh mã QR về máy
@@ -124,37 +221,48 @@ export default function PaymentInvoicePage() {
 
   return (
     <>
+      <style>{`
+        @keyframes vcAutoSpin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes vcPulseDot {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(0.85); }
+        }
+      `}</style>
+
       <Navbar
         logo="icon"
         links={[
           { label: "Home", to: "/" },
           { label: "Products", to: "/shop" },
-          { label: "Projects", to: "/projects" },
           { label: "Blog", to: "/blog" },
-          { label: "Contact", to: "/#contact-section" },
+          { label: "Contact", to: "/contact" },
         ]}
       />
 
-      <div style={{ maxWidth: 1180, margin: "0 auto", padding: "100px 5% 80px", color: "var(--text, #f9fafb)" }}>
+      <main style={{ maxWidth: 1180, margin: "0 auto", padding: "120px 5% 80px", color: ui.text }}>
         {/* Breadcrumb */}
-        <div style={{ fontFamily: MONO, fontSize: "0.78rem", color: "var(--text-muted, #7a8fa6)", marginBottom: 20 }}>
+        <div style={{ fontFamily: MONO, fontSize: "0.78rem", color: ui.muted, marginBottom: 20 }}>
           <Link to="/" style={{ color: "inherit", textDecoration: "none" }}>Home</Link>
           <span style={{ margin: "0 8px", opacity: 0.5 }}>›</span>
           <Link to="/shop" style={{ color: "inherit", textDecoration: "none" }}>Shop</Link>
           <span style={{ margin: "0 8px", opacity: 0.5 }}>›</span>
-          <span style={{ color: "var(--accent, #00e5ff)" }}>Hóa đơn thanh toán</span>
+          <span style={{ color: ui.accent, fontWeight: 600 }}>Hóa đơn thanh toán</span>
         </div>
 
         {loading ? (
-          <div style={{ textAlign: "center", padding: "80px 20px", fontFamily: MONO, color: "var(--accent, #00e5ff)" }}>
+          <div style={{ textAlign: "center", padding: "80px 20px", fontFamily: MONO, color: ui.accent }}>
             <div style={{ fontSize: "2.5rem", marginBottom: 12 }}>⚡</div>
             <div>Đang tải dữ liệu hóa đơn &amp; tạo mã VietQR...</div>
           </div>
         ) : errorMsg || !order ? (
           <div
             style={{
-              background: "#080c14",
-              border: "1px solid #ef4444",
+              background: ui.cardBg,
+              border: "1px solid var(--status-err)",
+              boxShadow: ui.cardShadow,
               borderRadius: 14,
               padding: "48px 24px",
               textAlign: "center",
@@ -163,15 +271,15 @@ export default function PaymentInvoicePage() {
             }}
           >
             <div style={{ fontSize: "3rem", marginBottom: 12 }}>⚠️</div>
-            <h2 style={{ fontFamily: MONO, fontSize: "1.2rem", color: "#f87171", marginBottom: 12 }}>
+            <h2 style={{ fontFamily: MONO, fontSize: "1.2rem", color: ui.errorText, marginBottom: 12 }}>
               {errorMsg || "Không tìm thấy hóa đơn"}
             </h2>
             <Link
               to="/shop"
               style={{
                 display: "inline-block",
-                background: "var(--accent, #00e5ff)",
-                color: "#030712",
+                background: ui.btnPrimaryBg,
+                color: ui.btnPrimaryText,
                 padding: "10px 22px",
                 borderRadius: 6,
                 fontFamily: MONO,
@@ -189,8 +297,8 @@ export default function PaymentInvoicePage() {
             {/* THANH THÔNG TIN ĐẦU HÓA ĐƠN */}
             <div
               style={{
-                background: "#080c14",
-                border: "1px solid rgba(0, 229, 255, 0.25)",
+                background: ui.cardBg,
+                border: `1px solid ${ui.cardBorder}`,
                 borderRadius: 14,
                 padding: "20px 26px",
                 marginBottom: 28,
@@ -199,38 +307,37 @@ export default function PaymentInvoicePage() {
                 justifyContent: "space-between",
                 flexWrap: "wrap",
                 gap: 16,
-                boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+                boxShadow: ui.cardShadow,
               }}
             >
               <div>
-                <div style={{ fontSize: "0.74rem", fontFamily: MONO, color: "var(--text-muted, #7a8fa6)", marginBottom: 4 }}>
+                <div style={{ fontSize: "0.74rem", fontFamily: MONO, color: ui.muted, marginBottom: 4 }}>
                   MÃ HÓA ĐƠN ĐIỆN TỬ
                 </div>
-                <div style={{ fontFamily: MONO, fontSize: "1.4rem", fontWeight: 800, color: "#fff", letterSpacing: "0.03em" }}>
+                <div style={{ fontFamily: MONO, fontSize: "1.4rem", fontWeight: 800, color: ui.heading, letterSpacing: "0.03em" }}>
                   {order.orderCode}
                 </div>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-muted, #7a8fa6)", marginTop: 4 }}>
+                <div style={{ fontSize: "0.75rem", color: ui.muted, marginTop: 4 }}>
                   Ngày tạo: {new Date(order.createdAt).toLocaleString("vi-VN")}
                 </div>
               </div>
 
               {/* TRẠNG THÁI THANH TOÁN BADGE */}
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 {paymentSuccess || order.paymentStatus === "PAID" ? (
                   <div
                     style={{
-                      background: "rgba(34, 197, 94, 0.15)",
-                      border: "2px solid #22c55e",
+                      background: ui.paidBg,
+                      border: `2px solid ${ui.paidBorder}`,
                       borderRadius: 100,
                       padding: "8px 20px",
                       display: "flex",
                       alignItems: "center",
                       gap: 8,
-                      color: "#4ade80",
+                      color: ui.paidText,
                       fontFamily: MONO,
                       fontWeight: 800,
                       fontSize: "0.88rem",
-                      boxShadow: "0 0 20px rgba(34, 197, 94, 0.3)",
                     }}
                   >
                     <span>✅</span>
@@ -239,22 +346,31 @@ export default function PaymentInvoicePage() {
                 ) : (
                   <div
                     style={{
-                      background: "rgba(245, 158, 11, 0.12)",
-                      border: "2px solid #f59e0b",
+                      background: "var(--status-warn-bg)",
+                      border: "2px solid var(--status-warn)",
                       borderRadius: 100,
                       padding: "8px 20px",
                       display: "flex",
                       alignItems: "center",
                       gap: 8,
-                      color: "#fbbf24",
+                      color: ui.amber,
                       fontFamily: MONO,
                       fontWeight: 800,
                       fontSize: "0.88rem",
-                      animation: "pulse 2s infinite",
                     }}
                   >
-                    <span>⏳</span>
-                    <span>CHỜ THANH TOÁN (UNPAID)</span>
+                    <span
+                      className="vc-loading-pulse"
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        background: ui.amber,
+                        display: "inline-block",
+                        animation: "vcPulseDot 1.4s ease-in-out infinite",
+                      }}
+                    />
+                    <span>ĐANG CHỜ CHUYỂN KHOẢN (AUTO-CHECK)</span>
                   </div>
                 )}
 
@@ -262,13 +378,14 @@ export default function PaymentInvoicePage() {
                   type="button"
                   onClick={handlePrint}
                   style={{
-                    background: "rgba(255, 255, 255, 0.08)",
-                    border: "1px solid rgba(255, 255, 255, 0.18)",
-                    color: "#fff",
+                    background: ui.btnSecondaryBg,
+                    border: `1px solid ${ui.btnSecondaryBorder}`,
+                    color: ui.btnSecondaryText,
                     padding: "8px 16px",
                     borderRadius: 8,
                     fontFamily: MONO,
                     fontSize: "0.8rem",
+                    fontWeight: 600,
                     cursor: "pointer",
                     display: "flex",
                     alignItems: "center",
@@ -284,19 +401,19 @@ export default function PaymentInvoicePage() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
                 gap: 28,
                 alignItems: "start",
               }}
             >
-              {/* CỘT TRÁI: KHUNG MÃ QR VIETQR & HƯỚNG DẪN THANH TOÁN */}
+              {/* CỘT TRÁI: KHUNG MÃ QR VIETQR & TRẠNG THÁI ĐỐI SOÁT TỰ ĐỘNG */}
               <div
                 style={{
-                  background: "#080c14",
-                  border: "1px solid rgba(0, 229, 255, 0.25)",
+                  background: ui.cardBg,
+                  border: `1px solid ${ui.cardBorder}`,
                   borderRadius: 16,
                   padding: "26px",
-                  boxShadow: "0 6px 28px rgba(0,0,0,0.4)",
+                  boxShadow: ui.cardShadow,
                   textAlign: "center",
                 }}
               >
@@ -309,26 +426,26 @@ export default function PaymentInvoicePage() {
                     fontFamily: MONO,
                     fontSize: "1.05rem",
                     fontWeight: 800,
-                    color: "var(--accent, #00e5ff)",
+                    color: ui.accent,
                     marginBottom: 6,
                   }}
                 >
                   <span>⚡</span>
                   <span>THANH TOÁN QUA MÃ VIETQR</span>
                 </div>
-                <p style={{ color: "var(--text-muted, #7a8fa6)", fontSize: "0.8rem", marginBottom: 20 }}>
-                  Quét mã QR bằng ứng dụng ngân hàng hoặc MoMo để thanh toán 24/7 tức thì
+                <p style={{ color: ui.muted, fontSize: "0.8rem", marginBottom: 20 }}>
+                  Quét mã QR bằng ứng dụng ngân hàng hoặc MoMo — Hệ thống tự động xác nhận ngay khi nhận tiền
                 </p>
 
                 {/* VÙNG HIỂN THỊ MÃ QR VIETQR */}
                 <div
                   style={{
-                    background: "#fff",
+                    background: "white",
                     borderRadius: 14,
                     padding: 16,
                     display: "inline-block",
-                    boxShadow: "0 10px 30px rgba(0, 229, 255, 0.25)",
-                    border: "3px solid #00e5ff",
+                    boxShadow: ui.qrShadow,
+                    border: `3px solid ${ui.qrBorder}`,
                     maxWidth: 320,
                     width: "100%",
                     boxSizing: "border-box",
@@ -347,7 +464,7 @@ export default function PaymentInvoicePage() {
                       }}
                     />
                   ) : (
-                    <div style={{ padding: "60px 0", color: "#666", fontFamily: MONO, fontSize: "0.85rem" }}>
+                    <div style={{ padding: "60px 0", color: "var(--text-muted)", fontFamily: MONO, fontSize: "0.85rem" }}>
                       Đang sinh mã QR...
                     </div>
                   )}
@@ -359,9 +476,9 @@ export default function PaymentInvoicePage() {
                     type="button"
                     onClick={handleDownloadQR}
                     style={{
-                      background: "rgba(0, 229, 255, 0.1)",
-                      border: "1px solid rgba(0, 229, 255, 0.3)",
-                      color: "var(--accent, #00e5ff)",
+                      background: ui.accentSoftBg,
+                      border: `1px solid ${ui.accentBorder}`,
+                      color: ui.accent,
                       borderRadius: 6,
                       padding: "7px 16px",
                       fontFamily: MONO,
@@ -377,8 +494,8 @@ export default function PaymentInvoicePage() {
                 {/* HỘP THÔNG TIN TÀI KHOẢN CHUYỂN KHOẢN CÓ NÚT COPY */}
                 <div
                   style={{
-                    background: "#04070e",
-                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    background: ui.innerBg,
+                    border: `1px solid ${ui.innerBorder}`,
                     borderRadius: 10,
                     padding: "16px 18px",
                     textAlign: "left",
@@ -386,32 +503,35 @@ export default function PaymentInvoicePage() {
                     gap: 12,
                     fontFamily: MONO,
                     fontSize: "0.82rem",
-                    marginBottom: 20,
+                    marginBottom: 16,
                   }}
                 >
                   {/* Ngân hàng */}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ color: "var(--text-muted, #7a8fa6)" }}>Ngân hàng:</span>
-                    <strong style={{ color: "#fff" }}>MB Bank (Quân Đội)</strong>
+                    <span style={{ color: ui.muted }}>Ngân hàng:</span>
+                    <strong style={{ color: ui.heading }}>
+                      {bankConfig?.bankName || "MB Bank (Quân Đội)"}
+                    </strong>
                   </div>
 
                   {/* Số tài khoản */}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ color: "var(--text-muted, #7a8fa6)" }}>Số tài khoản:</span>
+                    <span style={{ color: ui.muted }}>Số tài khoản:</span>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <strong style={{ color: "var(--accent, #00e5ff)", fontSize: "0.95rem" }}>
+                      <strong style={{ color: ui.accent, fontSize: "0.95rem" }}>
                         {bankConfig?.accountNo || "33669917012007"}
                       </strong>
                       <button
                         type="button"
                         onClick={() => handleCopy(bankConfig?.accountNo || "33669917012007", "acc")}
                         style={{
-                          background: copiedKey === "acc" ? "#00ff88" : "rgba(255,255,255,0.1)",
-                          color: copiedKey === "acc" ? "#030712" : "#fff",
+                          background: copiedKey === "acc" ? ui.green : ui.copyBtnBg,
+                          color: copiedKey === "acc" ? "var(--accent-contrast)" : ui.copyBtnText,
                           border: "none",
-                          borderRadius: 4,
-                          padding: "2px 8px",
-                          fontSize: "0.7rem",
+                          borderRadius: 6,
+                          minHeight: 28,
+                          padding: "5px 10px",
+                          fontSize: "0.72rem",
                           cursor: "pointer",
                           fontWeight: 700,
                         }}
@@ -423,27 +543,28 @@ export default function PaymentInvoicePage() {
 
                   {/* Chủ tài khoản */}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ color: "var(--text-muted, #7a8fa6)" }}>Chủ tài khoản:</span>
-                    <strong style={{ color: "#fff" }}>{bankConfig?.accountName || "NGO MINH QUAN"}</strong>
+                    <span style={{ color: ui.muted }}>Chủ tài khoản:</span>
+                    <strong style={{ color: ui.heading }}>{bankConfig?.accountName || "NGO MINH QUAN"}</strong>
                   </div>
 
                   {/* Số tiền */}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ color: "var(--text-muted, #7a8fa6)" }}>Số tiền:</span>
+                    <span style={{ color: ui.muted }}>Số tiền:</span>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <strong style={{ color: "#00ff88", fontSize: "1.05rem" }}>
+                      <strong style={{ color: ui.green, fontSize: "1.05rem" }}>
                         {vnd(order.totalAmount)}
                       </strong>
                       <button
                         type="button"
                         onClick={() => handleCopy(String(order.totalAmount), "amt")}
                         style={{
-                          background: copiedKey === "amt" ? "#00ff88" : "rgba(255,255,255,0.1)",
-                          color: copiedKey === "amt" ? "#030712" : "#fff",
+                          background: copiedKey === "amt" ? ui.green : ui.copyBtnBg,
+                          color: copiedKey === "amt" ? "var(--accent-contrast)" : ui.copyBtnText,
                           border: "none",
-                          borderRadius: 4,
-                          padding: "2px 8px",
-                          fontSize: "0.7rem",
+                          borderRadius: 6,
+                          minHeight: 28,
+                          padding: "5px 10px",
+                          fontSize: "0.72rem",
                           cursor: "pointer",
                           fontWeight: 700,
                         }}
@@ -459,25 +580,26 @@ export default function PaymentInvoicePage() {
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      borderTop: "1px dashed rgba(255,255,255,0.1)",
+                      borderTop: `1px dashed ${ui.dividerDashed}`,
                       paddingTop: 10,
                     }}
                   >
-                    <span style={{ color: "#fbbf24" }}>Nội dung CK:</span>
+                    <span style={{ color: ui.amber, fontWeight: 600 }}>Nội dung CK:</span>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <strong style={{ color: "#fbbf24", fontSize: "0.95rem" }}>
+                      <strong style={{ color: ui.amber, fontSize: "0.95rem" }}>
                         {order.orderCode}
                       </strong>
                       <button
                         type="button"
                         onClick={() => handleCopy(order.orderCode, "code")}
                         style={{
-                          background: copiedKey === "code" ? "#00ff88" : "#fbbf24",
-                          color: "#030712",
+                          background: copiedKey === "code" ? ui.green : "var(--status-warn)",
+                          color: copiedKey === "code" ? "var(--accent-contrast)" : "var(--on-solid)",
                           border: "none",
-                          borderRadius: 4,
-                          padding: "2px 8px",
-                          fontSize: "0.7rem",
+                          borderRadius: 6,
+                          minHeight: 28,
+                          padding: "5px 10px",
+                          fontSize: "0.72rem",
                           cursor: "pointer",
                           fontWeight: 800,
                         }}
@@ -490,61 +612,143 @@ export default function PaymentInvoicePage() {
 
                 <div
                   style={{
-                    background: "rgba(245, 158, 11, 0.08)",
-                    border: "1px solid rgba(245, 158, 11, 0.25)",
+                    background: ui.amberNoteBg,
+                    border: `1px solid ${ui.amberNoteBorder}`,
                     borderRadius: 8,
                     padding: "10px 14px",
-                    color: "#fef08a",
+                    color: ui.amberNoteText,
                     fontSize: "0.74rem",
                     lineHeight: 1.5,
-                    marginBottom: 20,
+                    marginBottom: 16,
                     textAlign: "left",
                   }}
                 >
                   ⚠️ <strong>Lưu ý quan trọng:</strong> Quý khách vui lòng giữ nguyên nội dung chuyển khoản là{" "}
-                  <strong style={{ color: "#fff" }}>{order.orderCode}</strong> để hệ thống tự động gạch nợ và xác nhận hóa đơn tức thì.
+                  <strong style={{ color: ui.heading }}>{order.orderCode}</strong> và đúng số tiền{" "}
+                  <strong style={{ color: ui.heading }}>{vnd(order.totalAmount)}</strong> để hệ thống tự động đối soát &amp; xác nhận tức thì.
                 </div>
 
-                {/* NÚT XÁC NHẬN HOÀN TẤT THANH TOÁN */}
-                {!paymentSuccess && order.paymentStatus !== "PAID" ? (
-                  <button
-                    type="button"
-                    onClick={handleConfirmPaid}
-                    disabled={verifying}
+                {/* HỘP TRẠNG THÁI CHECK THANH TOÁN TỰ ĐỘNG 24/7 (THAY THẾ NÚT BẤM THỦ CÔNG) */}
+                {paymentSuccess || order.paymentStatus === "PAID" ? (
+                  <div
                     style={{
-                      width: "100%",
-                      padding: "14px",
-                      background: "linear-gradient(135deg, #00ff88, #00e5ff)",
-                      color: "#030712",
-                      border: "none",
-                      borderRadius: 8,
+                      background: ui.paidBg,
+                      border: `1.5px solid ${ui.paidBorder}`,
+                      borderRadius: 10,
+                      padding: "16px",
+                      color: ui.paidText,
                       fontFamily: MONO,
-                      fontWeight: 800,
-                      fontSize: "0.95rem",
-                      cursor: verifying ? "not-allowed" : "pointer",
-                      boxShadow: "0 0 20px rgba(0, 255, 136, 0.4)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 8,
+                      textAlign: "left",
                     }}
                   >
-                    <span>{verifying ? "Đang kiểm tra..." : "✅ Tôi đã hoàn tất chuyển khoản VietQR"}</span>
-                  </button>
+                    <div style={{ fontWeight: 800, fontSize: "0.92rem", marginBottom: 4 }}>
+                      🎉 Đã nhận thanh toán tự động thành công!
+                    </div>
+                    <div style={{ fontSize: "0.76rem", lineHeight: 1.5, opacity: 0.92 }}>
+                      Hệ thống đã đối soát giao dịch hợp lệ cho mã hóa đơn <strong>{order.orderCode}</strong>. VoltCore đang tiến hành đóng gói linh kiện cho bạn.
+                    </div>
+                    {order.paymentInfo?.transactionId && (
+                      <div style={{ fontSize: "0.72rem", marginTop: 6, opacity: 0.85 }}>
+                        Mã tham chiếu GD: <strong>{order.paymentInfo.transactionId}</strong>
+                        {order.paymentInfo.gateway ? ` · Nguồn: ${order.paymentInfo.gateway}` : ""}
+                      </div>
+                    )}
+                  </div>
+                ) : order.status === "CANCELLED" ? (
+                  <div
+                    style={{
+                      background: "rgba(239, 68, 68, 0.08)",
+                      border: "1px solid rgba(239, 68, 68, 0.35)",
+                      borderRadius: 10,
+                      padding: "14px",
+                      color: ui.errorText,
+                      fontFamily: MONO,
+                      fontWeight: 700,
+                      fontSize: "0.86rem",
+                    }}
+                  >
+                    ❌ Đơn hàng này đã bị hủy — Ngừng tự động kiểm tra thanh toán.
+                  </div>
                 ) : (
                   <div
                     style={{
-                      background: "rgba(34, 197, 94, 0.15)",
-                      border: "1px solid #22c55e",
-                      borderRadius: 8,
-                      padding: "14px",
-                      color: "#4ade80",
+                      background: ui.autoBoxBg,
+                      border: `1.5px solid ${ui.autoBoxBorder}`,
+                      borderRadius: 10,
+                      padding: "15px 16px",
+                      textAlign: "left",
                       fontFamily: MONO,
-                      fontWeight: 700,
-                      fontSize: "0.9rem",
                     }}
                   >
-                    🎉 Hóa đơn đã được xác nhận thanh toán thành công! VoltCore đang tiến hành đóng gói và giao hàng.
+                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <div
+                        className="vc-loading-spinner"
+                        style={{
+                          width: 22,
+                          height: 22,
+                          borderRadius: "50%",
+                          border: `2.5px solid ${ui.autoSpinnerTrack}`,
+                          borderTopColor: isDark ? ui.accent : ui.green,
+                          animation: "vcAutoSpin 1s linear infinite",
+                          flexShrink: 0,
+                        }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <div
+                          style={{
+                            fontSize: "0.86rem",
+                            fontWeight: 800,
+                            color: isDark ? ui.accent : ui.green,
+                          }}
+                        >
+                          Đang tự động kiểm tra giao dịch chuyển khoản...
+                        </div>
+                        <div style={{ fontSize: "0.73rem", color: ui.muted, marginTop: 3, lineHeight: 1.45 }}>
+                          {order.paymentMethod === "COD"
+                            ? "Đơn COD: Bạn có thể thanh toán tiền mặt khi nhận hàng, hoặc quét mã VietQR ở trên để hệ thống tự động gạch nợ trước."
+                            : "Không cần bấm xác nhận hay tải lại trang. Trạng thái sẽ tự động chuyển sang ĐÃ THANH TOÁN sau vài giây khi tiền vào tài khoản."}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        marginTop: 10,
+                        paddingTop: 9,
+                        borderTop: `1px dashed ${ui.dividerDashed}`,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        flexWrap: "wrap",
+                        gap: 8,
+                        fontSize: "0.7rem",
+                        color: ui.muted,
+                      }}
+                    >
+                      <span>
+                        ● Quét tự động 3 giây/lần
+                        {lastCheckedTime ? ` · Vừa đối soát lúc ${lastCheckedTime}` : ""}
+                        {gatewayConfigured ? " · Cổng Auto-API" : " · Cổng Webhook 24/7"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => runAutoPaymentCheck()}
+                        disabled={checkingNow}
+                        style={{
+                          background: "transparent",
+                          border: `1px solid ${ui.innerBorder}`,
+                          color: ui.heading,
+                          borderRadius: 4,
+                          padding: "3px 9px",
+                          fontFamily: MONO,
+                          fontSize: "0.68rem",
+                          fontWeight: 700,
+                          cursor: checkingNow ? "wait" : "pointer",
+                        }}
+                      >
+                        {checkingNow ? "Đang đối soát..." : "🔄 Kiểm tra ngay"}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -552,11 +756,11 @@ export default function PaymentInvoicePage() {
               {/* CỘT PHẢI: CHI TIẾT HÓA ĐƠN ĐƠN HÀNG */}
               <div
                 style={{
-                  background: "#080c14",
-                  border: "1px solid rgba(0, 229, 255, 0.2)",
+                  background: ui.cardBg,
+                  border: `1px solid ${ui.cardBorder}`,
                   borderRadius: 16,
                   padding: "26px",
-                  boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+                  boxShadow: ui.cardShadow,
                 }}
               >
                 <div
@@ -564,17 +768,17 @@ export default function PaymentInvoicePage() {
                     fontFamily: MONO,
                     fontSize: "1.05rem",
                     fontWeight: 700,
-                    color: "#fff",
+                    color: ui.heading,
                     marginBottom: 18,
                     paddingBottom: 12,
-                    borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+                    borderBottom: `1px solid ${ui.dividerSoft}`,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
                   }}
                 >
                   <span>📋 Chi tiết hóa đơn linh kiện</span>
-                  <span style={{ fontSize: "0.78rem", color: "var(--accent, #00e5ff)" }}>
+                  <span style={{ fontSize: "0.78rem", color: ui.accent }}>
                     {order.itemCount} sản phẩm
                   </span>
                 </div>
@@ -582,8 +786,8 @@ export default function PaymentInvoicePage() {
                 {/* THÔNG TIN KHÁCH HÀNG & GIAO NHẬN */}
                 <div
                   style={{
-                    background: "#04070e",
-                    border: "1px solid rgba(255,255,255,0.08)",
+                    background: ui.innerBg,
+                    border: `1px solid ${ui.innerBorder}`,
                     borderRadius: 10,
                     padding: "14px 16px",
                     marginBottom: 20,
@@ -594,25 +798,25 @@ export default function PaymentInvoicePage() {
                   }}
                 >
                   <div>
-                    <span style={{ color: "var(--text-muted, #7a8fa6)" }}>Người nhận: </span>
-                    <strong style={{ color: "#fff" }}>{order.shipping.fullName}</strong> · {order.shipping.phone}
+                    <span style={{ color: ui.muted }}>Người nhận: </span>
+                    <strong style={{ color: ui.heading }}>{order.shipping.fullName}</strong> · {order.shipping.phone}
                   </div>
                   {order.shipping.email && (
                     <div>
-                      <span style={{ color: "var(--text-muted, #7a8fa6)" }}>Email: </span>
-                      <span style={{ color: "#fff" }}>{order.shipping.email}</span>
+                      <span style={{ color: ui.muted }}>Email: </span>
+                      <span style={{ color: ui.heading }}>{order.shipping.email}</span>
                     </div>
                   )}
                   <div>
-                    <span style={{ color: "var(--text-muted, #7a8fa6)" }}>Địa chỉ nhận: </span>
-                    <span style={{ color: "#fff" }}>
+                    <span style={{ color: ui.muted }}>Địa chỉ nhận: </span>
+                    <span style={{ color: ui.heading }}>
                       {order.shipping.street}, {order.shipping.district}, {order.shipping.province}
                     </span>
                   </div>
                   {order.shipping.note && (
                     <div>
-                      <span style={{ color: "var(--text-muted, #7a8fa6)" }}>Ghi chú: </span>
-                      <span style={{ color: "#fbbf24" }}>{order.shipping.note}</span>
+                      <span style={{ color: ui.muted }}>Ghi chú: </span>
+                      <span style={{ color: ui.amber, fontWeight: 600 }}>{order.shipping.note}</span>
                     </div>
                   )}
                 </div>
@@ -627,7 +831,7 @@ export default function PaymentInvoicePage() {
                         alignItems: "center",
                         gap: 12,
                         paddingBottom: 10,
-                        borderBottom: "1px solid rgba(255, 255, 255, 0.05)",
+                        borderBottom: `1px solid ${ui.dividerItem}`,
                       }}
                     >
                       <div
@@ -635,8 +839,8 @@ export default function PaymentInvoicePage() {
                           width: 44,
                           height: 44,
                           borderRadius: 6,
-                          background: "#04070e",
-                          border: "1px solid rgba(255, 255, 255, 0.08)",
+                          background: ui.innerBg,
+                          border: `1px solid ${ui.innerBorder}`,
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
@@ -659,15 +863,15 @@ export default function PaymentInvoicePage() {
                       </div>
 
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontFamily: MONO, fontSize: "0.85rem", fontWeight: 700, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <div style={{ fontFamily: MONO, fontSize: "0.85rem", fontWeight: 700, color: ui.heading, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {item.name}
                         </div>
-                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted, #7a8fa6)" }}>
+                        <div style={{ fontSize: "0.75rem", color: ui.muted }}>
                           {vnd(item.price)} × {item.quantity}
                         </div>
                       </div>
 
-                      <div style={{ fontFamily: MONO, fontSize: "0.88rem", fontWeight: 700, color: "var(--accent, #00e5ff)" }}>
+                      <div style={{ fontFamily: MONO, fontSize: "0.88rem", fontWeight: 700, color: ui.accent }}>
                         {vnd(item.price * item.quantity)}
                       </div>
                     </div>
@@ -675,15 +879,15 @@ export default function PaymentInvoicePage() {
                 </div>
 
                 {/* BẢNG TỔNG TIỀN */}
-                <div style={{ display: "grid", gap: 10, borderTop: "1px solid rgba(255, 255, 255, 0.08)", paddingTop: 14 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "var(--text-muted, #7a8fa6)" }}>
+                <div style={{ display: "grid", gap: 10, borderTop: `1px solid ${ui.dividerSoft}`, paddingTop: 14 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: ui.muted }}>
                     <span>Tạm tính tiền hàng:</span>
-                    <span style={{ fontFamily: MONO, color: "#fff" }}>{vnd(order.subtotal)}</span>
+                    <span style={{ fontFamily: MONO, color: ui.heading, fontWeight: 600 }}>{vnd(order.subtotal)}</span>
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "var(--text-muted, #7a8fa6)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: ui.muted }}>
                     <span>Phí vận chuyển:</span>
-                    <span style={{ fontFamily: MONO, color: order.shippingFee === 0 ? "#00ff88" : "#fff" }}>
+                    <span style={{ fontFamily: MONO, fontWeight: 600, color: order.shippingFee === 0 ? ui.green : ui.heading }}>
                       {order.shippingFee === 0 ? "Miễn phí" : vnd(order.shippingFee)}
                     </span>
                   </div>
@@ -694,14 +898,14 @@ export default function PaymentInvoicePage() {
                       justifyContent: "space-between",
                       fontSize: "1.15rem",
                       fontWeight: 800,
-                      color: "#fff",
-                      borderTop: "1px dashed rgba(255, 255, 255, 0.15)",
+                      color: ui.heading,
+                      borderTop: `1px dashed ${ui.dividerDashed}`,
                       paddingTop: 12,
                       marginTop: 4,
                     }}
                   >
                     <span>Tổng tiền thanh toán:</span>
-                    <span style={{ fontFamily: MONO, color: "var(--accent, #00e5ff)", fontSize: "1.3rem" }}>
+                    <span style={{ fontFamily: MONO, color: ui.accent, fontSize: "1.3rem" }}>
                       {vnd(order.totalAmount)}
                     </span>
                   </div>
@@ -714,9 +918,9 @@ export default function PaymentInvoicePage() {
                     style={{
                       flex: 1,
                       textAlign: "center",
-                      background: "rgba(255, 255, 255, 0.06)",
-                      border: "1px solid rgba(255, 255, 255, 0.15)",
-                      color: "#fff",
+                      background: ui.btnSecondaryBg,
+                      border: `1px solid ${ui.btnSecondaryBorder}`,
+                      color: ui.btnSecondaryText,
                       padding: "12px",
                       borderRadius: 8,
                       fontFamily: MONO,
@@ -732,8 +936,8 @@ export default function PaymentInvoicePage() {
                     style={{
                       flex: 1,
                       textAlign: "center",
-                      background: "var(--accent, #00e5ff)",
-                      color: "#030712",
+                      background: ui.btnPrimaryBg,
+                      color: ui.btnPrimaryText,
                       padding: "12px",
                       borderRadius: 8,
                       fontFamily: MONO,
@@ -749,9 +953,9 @@ export default function PaymentInvoicePage() {
             </div>
           </div>
         )}
-      </div>
+      </main>
 
-      <Footer />
+      <Footer variant="store" />
     </>
   );
 }

@@ -1,0 +1,335 @@
+/* ==========================================================================
+   VOLTCORE 1-YEAR WARRANTY POLICY MODAL (Vite-bundled — cache-hashed)
+   Font JetBrains Mono đồng bộ toàn trang + khoảng cách điều khoản 1-2-3 gọn gàng
+   ========================================================================== */
+
+.vc-warranty-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  background: var(--backdrop-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: vcWarrantyFadeIn 0.18s ease-out;
+}
+
+.vc-warranty-modal {
+  width: 100%;
+  max-width: 720px;
+  max-height: min(88vh, 780px);
+  background: var(--card-solid);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  text-align: left;
+  font-family: "JetBrains Mono", monospace;
+  animation: vcWarrantyPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vc-warranty-modal::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+}
+
+@keyframes vcWarrantyFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vcWarrantyPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.vc-warranty-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 26px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.vc-warranty-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.vc-warranty-shield {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vc-warranty-title {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--text-heading);
+  margin: 0 0 5px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.vc-warranty-sub {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.vc-warranty-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.vc-warranty-close:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vc-warranty-body {
+  padding: 18px 26px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-family: "JetBrains Mono", monospace;
+}
+
+/* Dải tóm tắt nhanh 3 quyền lợi cốt lõi */
+.vc-warranty-highlights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.vc-warranty-pill-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 13px;
+}
+
+.vc-warranty-pill-val {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+
+.vc-warranty-pill-lbl {
+  font-size: 0.73rem;
+  color: var(--text-sub);
+  line-height: 1.45;
+}
+
+/* Khối từng điều khoản 1, 2, 3 (dùng div thay vì section để tránh padding 100px của style.css) */
+.vc-warranty-clause {
+  padding: 12px 15px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vc-warranty-sec-title {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-heading);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.35;
+}
+
+.vc-warranty-sec-title.is-ok svg {
+  color: var(--status-ok);
+  flex-shrink: 0;
+}
+
+.vc-warranty-sec-title.is-err svg {
+  color: var(--status-err);
+  flex-shrink: 0;
+}
+
+.vc-warranty-sec-title.is-info svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.vc-warranty-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.79rem;
+  line-height: 1.62;
+  color: var(--text-sub);
+}
+
+.vc-warranty-list strong {
+  color: var(--text-heading);
+  font-weight: 700;
+}
+
+.vc-warranty-list code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.77rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+
+.vc-warranty-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 26px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.vc-warranty-foot-note {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.vc-warranty-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vc-warranty-btn-secondary,
+.vc-warranty-btn-primary {
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 9px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: opacity 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.vc-warranty-btn-secondary {
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+
+.vc-warranty-btn-secondary:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.vc-warranty-btn-primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--accent-contrast);
+}
+
+.vc-warranty-btn-primary:hover {
+  opacity: 0.92;
+}
+
+@media (max-width: 640px) {
+  .vc-warranty-backdrop {
+    padding: 12px;
+  }
+
+  .vc-warranty-header {
+    padding: 16px 16px 12px;
+  }
+
+  .vc-warranty-body {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .vc-warranty-highlights {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vc-warranty-footer {
+    padding: 12px 16px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .vc-warranty-foot-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vc-warranty-backdrop,
+  .vc-warranty-modal {
+    animation: none;
+  }
+}

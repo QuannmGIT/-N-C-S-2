@@ -1,5 +1,6 @@
 import "./dns.js";
 import path from "node:path";
+import crypto from "node:crypto";
 import dotenv from "dotenv";
 dotenv.config({ path: path.resolve(import.meta.dirname, "../.env") });
 import MongoStore from "connect-mongo";
@@ -18,13 +19,20 @@ sessionStore.on("error", (err) => {
   console.warn("⚠️ MongoStore session warning:", err.message);
 });
 
+const sessionSecret =
+  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 24
+    ? process.env.SESSION_SECRET
+    : crypto.randomBytes(32).toString("hex");
+
 export const config = {
   port: Number(process.env.PORT) || 3000,
   mongoUri,
   store: sessionStore,
-  secret: process.env.SESSION_SECRET || "voltcore-default-secret",
+  name: "vc.sid",
+  secret: sessionSecret,
   resave: false,
   saveUninitialized: false,
+  proxy: true,
   cookie: {
     maxAge: 1000 * 60 * 60 * 24,
     httpOnly: true,

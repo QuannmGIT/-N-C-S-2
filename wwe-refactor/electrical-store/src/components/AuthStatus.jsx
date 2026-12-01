@@ -1,5 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth.jsx'
+import { useTranslation } from '../lib/i18n.jsx'
+import UserAvatar from './UserAvatar.jsx'
 
 /*
  * Global auth slot for the navbar — the reason js/auth-nav.js exists on
@@ -38,13 +40,14 @@ const logoutStyle = {
 
 export default function AuthStatus() {
   const { user, logout } = useAuth()
+  const { t } = useTranslation()
   const location = useLocation()
   const isBlog = location.pathname.startsWith('/blog')
 
   if (!user) {
     return (
       <Link to="/login" style={linkStyle}>
-        Login
+        {t('nav.login')}
       </Link>
     )
   }
@@ -63,25 +66,33 @@ export default function AuthStatus() {
       {isBlog && (
         <Link
           to="/blog/create"
-          title="Đăng bài viết mới lên Blog"
+          title={t('blog.writeArticleBtn')}
           style={{
             ...linkStyle,
             fontSize: '0.75rem',
-            background: 'rgba(200, 65, 15, 0.1)',
-            border: '1px solid rgba(200, 65, 15, 0.35)',
+            background: 'var(--accent-soft)',
+            border: '1px solid var(--accent-border)',
             padding: '3px 8px',
             borderRadius: '6px',
-            color: 'var(--accent, #ff6b35)',
+            color: 'var(--accent)',
             fontWeight: 700,
           }}
         >
-          ✍️ Đăng bài
+          ✍️ {t('nav.writePost')}
         </Link>
       )}
       <Link to="/account" style={linkStyle}>
-        Hi, <strong style={{ color: 'var(--accent, #ff6b35)' }}>{user.username}</strong>
+        <UserAvatar
+          src={user.avatar}
+          username={user.username}
+          size={26}
+          fallbackMode="initial"
+        />
+        <span>
+          {t('nav.hi')}, <strong style={{ color: 'var(--accent)' }}>{user.username}</strong>
+        </span>
       </Link>
-      <button onClick={logout} style={logoutStyle}>Logout</button>
+      <button onClick={logout} style={logoutStyle}>{t('nav.logout')}</button>
     </span>
   )
 }

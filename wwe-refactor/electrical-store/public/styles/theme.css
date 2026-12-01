@@ -1,0 +1,1243 @@
+/* ==========================================================================
+   VOLTCORE UNIFIED DESIGN TOKEN & CASCADE LAYER SYSTEM (/styles/theme.css)
+   Thứ tự tầng CSS (Cascade Layers):
+     1. variant : 4 stylesheet gốc (style.css, blog.css, prj.css, auth.css)
+     2. page    : stylesheet phụ từng trang (shop-page.css, blog-page.css, post-page.css)
+     3. theme   : hệ thống biến màu ngữ nghĩa Sáng/Tối, trợ năng & reduced-motion
+     4. mobile  : bố cục tối ưu cho thiết bị di động (mobile.css)
+   Nhờ @layer, theme và mobile luôn ưu tiên cao hơn variant/page mà không cần !important.
+   ========================================================================== */
+@layer variant, page, theme, mobile;
+
+@layer theme {
+  /* ========================================================================
+     1. BỘ BIẾN MÀU NGỮ NGHĨA HỢP NHẤT — CHẾ ĐỘ SÁNG (LIGHT MODE / DEFAULT)
+     ======================================================================== */
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+
+    /* Bề mặt (Surfaces) */
+    --bg: #f5f2ec;
+    --bg2: #ede9e0;
+    --surface: #ede9e0;
+    --surface2: #ffffff;
+    --surface3: #e3ded4;
+    --card: #ffffff;
+    --card-solid: #ffffff;
+    --card-bg: linear-gradient(145deg, #ffffff, #faf8f4);
+    --input-bg: #f5f2ec;
+    --subtle-bg: #ede9e0;
+    --option-bg: #faf8f4;
+    --elevated-bg: #ffffff;
+    --nav-bg: rgba(245, 242, 236, 0.92);
+    --nav-panel-bg: rgba(255, 255, 255, 0.98);
+    --footer-bg: #ede9e0;
+    --backdrop-bg: rgba(26, 22, 18, 0.52);
+
+    /* Chữ (Typography & Aliases cho blog.css / prj.css / style.css) */
+    --text: #1a1612;
+    --text-heading: #1a1612;
+    --text-sub: #3d3630;
+    --text-muted: #6e645b;
+    --ink: var(--text);
+    --ink2: var(--text-sub);
+    --ink3: var(--text-muted);
+    --muted: var(--text-muted);
+
+    /* Điểm nhấn thương hiệu (Brand & Accents) */
+    --accent: #c8410f;
+    --accent-contrast: #ffffff;
+    --accent-soft: rgba(200, 65, 15, 0.1);
+    --accent-border: rgba(200, 65, 15, 0.32);
+    --accent-shadow: 0 6px 18px rgba(200, 65, 15, 0.25);
+
+    --accent2: #1a6b4a;
+    --accent2-contrast: #ffffff;
+    --accent2-soft: rgba(26, 107, 74, 0.1);
+    --accent2-border: rgba(26, 107, 74, 0.3);
+
+    --accent3: #2563a8;
+    --accent3-soft: rgba(37, 99, 168, 0.1);
+
+    /* Aliases màu kỹ thuật dùng trong prj.css / Forum / Admin */
+    --cyan: var(--accent);
+    --green: #1a6b4a;
+    --orange: #b45309;
+    --purple: #6d28d9;
+    --yellow: #b45309;
+
+    /* Nút đặc trung tính & huy hiệu */
+    --solid-btn-bg: #1a1612;
+    --solid-btn-text: #ffffff;
+    --badge-dark-bg: #1a1612;
+    --badge-dark-text: #ffffff;
+    --on-solid: #ffffff;
+
+    /* Trạng thái ngữ nghĩa (Success / Warning / Danger / Info) */
+    --status-ok: #15803d;
+    --status-ok-bg: rgba(22, 163, 74, 0.1);
+    --status-ok-border: rgba(22, 163, 74, 0.35);
+
+    --status-warn: #b45309;
+    --status-warn-text: #78350f;
+    --status-warn-bg: rgba(245, 158, 11, 0.12);
+    --status-warn-border: rgba(180, 83, 9, 0.3);
+
+    --status-err: #dc2626;
+    --status-err-bg: rgba(220, 38, 38, 0.09);
+    --status-err-border: rgba(220, 38, 38, 0.35);
+
+    --status-info: #2563a8;
+    --status-info-bg: rgba(37, 99, 168, 0.08);
+    --status-info-border: rgba(37, 99, 168, 0.25);
+
+    /* Viền & Đổ bóng (Borders & Elevation) */
+    --border: rgba(26, 22, 18, 0.12);
+    --border2: rgba(26, 22, 18, 0.07);
+    --border-strong: rgba(26, 22, 18, 0.18);
+    --border-dashed: rgba(26, 22, 18, 0.22);
+    --tag-bg: rgba(26, 22, 18, 0.06);
+    --shadow-card: 0 8px 24px rgba(26, 22, 18, 0.06);
+    --shadow-card-hover: 0 18px 42px rgba(26, 22, 18, 0.12);
+    --shadow-modal: 0 24px 64px rgba(26, 22, 18, 0.2);
+    --glow: 0 12px 32px rgba(26, 22, 18, 0.08);
+
+    /* Khối Code / Terminal / Newsletter Callout */
+    --code-bg: #1a1612;
+    --code-bar-bg: #26201b;
+    --code-text: #e8e0d5;
+    --code-muted: #9c9288;
+    --callout-bg: #1a1612;
+    --callout-border: #1a1612;
+    --callout-text: #ffffff;
+    --callout-muted: rgba(255, 255, 255, 0.72);
+    --callout-input-bg: rgba(255, 255, 255, 0.08);
+    --callout-input-border: rgba(255, 255, 255, 0.2);
+  }
+
+  /* ========================================================================
+     2. BỘ BIẾN MÀU NGỮ NGHĨA HỢP NHẤT — CHẾ ĐỘ TỐI (DARK MODE)
+     ======================================================================== */
+  html[data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Bề mặt (Surfaces) */
+    --bg: #080c10;
+    --bg2: #0d1117;
+    --surface: #0d1117;
+    --surface2: #141b24;
+    --surface3: #1a2332;
+    --card: #111722;
+    --card-solid: #101722;
+    --card-bg: linear-gradient(145deg, #111722, #0c111a);
+    --input-bg: #070b11;
+    --subtle-bg: #162030;
+    --option-bg: #0b1018;
+    --elevated-bg: #0f1622;
+    --nav-bg: rgba(8, 12, 16, 0.9);
+    --nav-panel-bg: rgba(11, 15, 22, 0.96);
+    --footer-bg: #0b1017;
+    --backdrop-bg: rgba(4, 8, 15, 0.78);
+
+    /* Chữ (Typography) */
+    --text: #e8edf2;
+    --text-heading: #f8fafc;
+    --text-sub: #cbd5e1;
+    --text-muted: #8499b0;
+    --ink: var(--text);
+    --ink2: var(--text-sub);
+    --ink3: var(--text-muted);
+    --muted: var(--text-muted);
+
+    /* Điểm nhấn thương hiệu (Brand & Accents) */
+    --accent: #00e5ff;
+    --accent-contrast: #04070d;
+    --accent-soft: rgba(0, 229, 255, 0.12);
+    --accent-border: rgba(0, 229, 255, 0.3);
+    --accent-shadow: 0 6px 20px rgba(0, 229, 255, 0.3);
+
+    --accent2: #ff6b35;
+    --accent2-contrast: #080c10;
+    --accent2-soft: rgba(255, 107, 53, 0.12);
+    --accent2-border: rgba(255, 107, 53, 0.32);
+
+    --accent3: #8b5cf6;
+    --accent3-soft: rgba(139, 92, 246, 0.14);
+
+    /* Aliases màu kỹ thuật */
+    --cyan: var(--accent);
+    --green: #00ff88;
+    --orange: #ff6b35;
+    --purple: #b06bff;
+    --yellow: #fbbf24;
+
+    /* Nút đặc trung tính & huy hiệu */
+    --solid-btn-bg: #e8edf2;
+    --solid-btn-text: #080c10;
+    --badge-dark-bg: #00e5ff;
+    --badge-dark-text: #04070d;
+    --on-solid: #ffffff;
+
+    /* Trạng thái ngữ nghĩa (Success / Warning / Danger / Info) */
+    --status-ok: #34d399;
+    --status-ok-bg: rgba(16, 185, 129, 0.13);
+    --status-ok-border: rgba(52, 211, 153, 0.36);
+
+    --status-warn: #fbbf24;
+    --status-warn-text: #fde68a;
+    --status-warn-bg: rgba(245, 158, 11, 0.12);
+    --status-warn-border: rgba(245, 158, 11, 0.34);
+
+    --status-err: #f87171;
+    --status-err-bg: rgba(239, 68, 68, 0.13);
+    --status-err-border: rgba(248, 113, 113, 0.38);
+
+    --status-info: #38bdf8;
+    --status-info-bg: rgba(56, 189, 248, 0.12);
+    --status-info-border: rgba(56, 189, 248, 0.3);
+
+    /* Viền & Đổ bóng */
+    --border: rgba(0, 229, 255, 0.14);
+    --border2: rgba(255, 255, 255, 0.06);
+    --border-strong: rgba(0, 229, 255, 0.26);
+    --border-dashed: rgba(0, 229, 255, 0.3);
+    --tag-bg: rgba(0, 229, 255, 0.08);
+    --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.42);
+    --shadow-card-hover: 0 20px 52px rgba(0, 0, 0, 0.65), 0 0 24px rgba(0, 229, 255, 0.1);
+    --shadow-modal: 0 28px 70px rgba(0, 0, 0, 0.82), 0 0 32px rgba(0, 229, 255, 0.12);
+    --glow: 0 0 40px rgba(0, 229, 255, 0.15);
+
+    /* Khối Code / Terminal / Newsletter Callout */
+    --code-bg: #05080d;
+    --code-bar-bg: #0b111a;
+    --code-text: #e8edf2;
+    --code-muted: #8499b0;
+    --callout-bg: linear-gradient(145deg, #0d1522, #131f33);
+    --callout-border: rgba(0, 229, 255, 0.22);
+    --callout-text: #e8edf2;
+    --callout-muted: #94a3b8;
+    --callout-input-bg: #080c12;
+    --callout-input-border: rgba(0, 229, 255, 0.22);
+  }
+
+  /* ========================================================================
+     3. ĐỒNG BỘ CÁC THÀNH PHẦN GIAO DIỆN CHUNG BẰNG BIẾN MÀU (KHÔNG DÙNG !important)
+     ======================================================================== */
+  body {
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  nav:not(.vc-mobile-bottom-nav) {
+    background: var(--nav-bg);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    color: var(--text);
+  }
+
+  .logo span {
+    color: var(--accent);
+  }
+
+  .logo-icon,
+  .logo-mark {
+    color: var(--accent-contrast);
+  }
+
+  .nav-dropdown-panel {
+    background: var(--nav-panel-bg);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  .btn-primary,
+  .btn-p,
+  .nav-cta,
+  .add-btn,
+  .add-cart,
+  .checkout-btn,
+  .forum-submit,
+  .tab.active,
+  .f-tag.active,
+  .pg-btn.active,
+  .cart-btn,
+  .btn-auth,
+  .read-btn,
+  .filter-pill.active,
+  .filter-pill:hover,
+  .page-btn.active,
+  .page-btn:hover,
+  .topic.active,
+  .topic:hover,
+  .nl-btn {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+  }
+
+  .cart-badge,
+  .vc-mobile-cart-count {
+    background: var(--badge-dark-bg);
+    color: var(--badge-dark-text);
+  }
+
+  .product-card,
+  .cat-card,
+  .feature-card,
+  .board-table-wrap,
+  .board-note,
+  .forum-compose,
+  .forum-toolbar,
+  .forum-post-card,
+  .forum-detail,
+  .auth-card {
+    background: var(--card-bg);
+    border-color: var(--border);
+    box-shadow: var(--shadow-card);
+  }
+
+  .product-card:hover {
+    border-color: var(--accent-border);
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  .product-img {
+    background: var(--input-bg);
+    border-bottom: 1px solid var(--border2);
+  }
+
+  .product-img::after {
+    background: radial-gradient(
+      circle at 50% 60%,
+      var(--accent-soft),
+      transparent 70%
+    );
+  }
+
+  .product-name {
+    color: var(--text);
+  }
+
+  .product-specs {
+    color: var(--text-muted);
+  }
+
+  .product-badge {
+    color: var(--on-solid);
+  }
+
+  .wishlist-btn {
+    background: var(--elevated-bg);
+    border-color: var(--border-strong);
+  }
+
+  html[data-theme="light"] .wishlist-btn img {
+    filter: brightness(0.2);
+  }
+
+  .wishlist-btn.active {
+    background: var(--status-err-bg);
+    border-color: var(--status-err);
+  }
+
+  .wishlist-btn.active img {
+    filter: brightness(0) saturate(100%) invert(32%) sepia(88%) saturate(2600%)
+      hue-rotate(342deg) brightness(96%) contrast(96%);
+  }
+
+  .search-bar,
+  .shop-search,
+  .sort-select {
+    background-color: var(--surface2);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  .search-bar:focus,
+  .shop-search:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .float-chip {
+    background: var(--elevated-bg);
+    border-color: var(--border-strong);
+    color: var(--text);
+    box-shadow: var(--shadow-card);
+  }
+
+  html[data-theme="light"] .promo-card.main,
+  html[data-theme="light"] .deals-banner,
+  html[data-theme="light"] .submit-cta {
+    background: linear-gradient(135deg, var(--card-solid) 0%, var(--bg2) 100%);
+    border-color: var(--accent-border);
+    color: var(--text);
+  }
+
+  html[data-theme="light"] .promo-card.side {
+    background: linear-gradient(135deg, var(--option-bg) 0%, var(--bg2) 100%);
+    border-color: var(--accent2-border);
+    color: var(--text);
+  }
+
+  .terminal {
+    background: var(--code-bg);
+    border-color: var(--border-strong);
+  }
+
+  .terminal-bar {
+    background: var(--code-bar-bg);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .terminal-title,
+  .t-comment {
+    color: var(--code-muted);
+  }
+
+  .t-cmd {
+    color: var(--code-text);
+  }
+
+  .filter-section,
+  .filter-bar {
+    background: var(--nav-bg);
+    border-bottom-color: var(--border);
+  }
+
+  .post-cat {
+    background: var(--nav-bg);
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+  }
+
+  .nl-card {
+    background: var(--callout-bg);
+    border-color: var(--callout-border);
+    color: var(--callout-text);
+  }
+
+  .nl-card .sidebar-head {
+    color: var(--callout-text);
+  }
+
+  .nl-card p {
+    color: var(--callout-muted);
+  }
+
+  .nl-input {
+    background: var(--callout-input-bg);
+    border-color: var(--callout-input-border);
+    color: var(--callout-text);
+  }
+
+  .post-content pre {
+    background: var(--code-bg);
+    border-color: var(--border);
+  }
+
+  .info-box {
+    background: var(--status-info-bg);
+    border-color: var(--status-info-border);
+  }
+
+  .post-content blockquote {
+    background: var(--accent2-soft);
+    border-color: var(--accent2-border);
+  }
+
+  footer {
+    background: var(--footer-bg);
+    border-top: 1px solid var(--border);
+    color: var(--text-sub);
+  }
+
+  .footer-col h4 {
+    color: var(--text);
+  }
+
+  .footer-col a,
+  .footer-brand p,
+  .footer-bottom p,
+  .footer-bottom-links a,
+  .footer-links a {
+    color: var(--text-muted);
+  }
+
+  .footer-col a:hover,
+  .footer-bottom-links a:hover,
+  .footer-links a:hover {
+    color: var(--accent);
+  }
+
+  .footer-bottom {
+    border-top-color: var(--border);
+  }
+
+  footer .footer-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+    padding-bottom: 24px;
+  }
+
+  footer .footer-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 800;
+    font-size: 1.15rem;
+    text-decoration: none;
+    color: var(--text);
+  }
+
+  footer .footer-logo span {
+    color: var(--accent);
+  }
+
+  footer .footer-logo .logo-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  footer .footer-logo .logo-mark img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+    display: block;
+  }
+
+  footer .footer-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 22px;
+  }
+
+  footer .footer-links a {
+    text-decoration: none;
+    font-size: 0.86rem;
+  }
+
+  /* ========================================================================
+     4. TRỢ NĂNG BÀN PHÍM & BỀ MẶT TRÌNH DUYỆT (BROWSER SURFACES)
+     ======================================================================== */
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [role="link"] {
+    touch-action: manipulation;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--accent);
+  }
+
+  /* Chỉ dùng !important duy nhất cho focus-visible để vượt qua các inline outline: none cũ */
+  :focus-visible {
+    outline: 2px solid var(--accent) !important;
+    outline-offset: 2px !important;
+  }
+
+  .product-price,
+  .stat-num,
+  .hero-stat-num,
+  .cart-badge,
+  .vc-mobile-cart-count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ========================================================================
+     5. GIẢM CHUYỂN ĐỘNG CÓ CHỦ ĐÍCH (PREFERS-REDUCED-MOTION)
+     - Tắt chuyển động trượt/bay/nhấp nháy gây mỏi mắt
+     - GIỮ NGUYÊN chuyển đổi mờ (opacity), đổi màu trạng thái & phản hồi xoay/nhịp
+       nhẹ nhàng cho các chỉ báo đang tải / đang kiểm tra thanh toán
+     ======================================================================== */
+  @keyframes vcReducedSpin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes vcReducedPulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.42;
+    }
+  }
+
+  /* ========================================================================
+     6. TRANG LIÊN HỆ & PHÒNG LAB HỖ TRỢ KỸ THUẬT ĐỘC LẬP (/contact)
+     Đồng bộ 100% biến ngữ nghĩa Sáng / Tối, không dùng hex cứng hay !important
+     ======================================================================== */
+  .vc-contact-section {
+    position: relative;
+    z-index: 1;
+    padding: 124px 5% 96px;
+    min-height: calc(100vh - 180px);
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .vc-contact-section ::selection {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .vc-contact-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+
+  .vc-contact-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    margin-bottom: 44px;
+  }
+
+  .vc-contact-header-copy {
+    max-width: 68ch;
+  }
+
+  .vc-contact-heading {
+    font-family: "JetBrains Mono", monospace;
+    font-size: clamp(1.75rem, 3vw, 2.45rem);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.18;
+    color: var(--text-heading);
+    margin: 0 0 14px;
+    text-wrap: balance;
+  }
+
+  .vc-contact-lead {
+    font-size: 0.96rem;
+    line-height: 1.68;
+    color: var(--text-sub);
+    margin: 0;
+    max-width: 66ch;
+  }
+
+  .vc-lab-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 15px;
+    border-radius: 999px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.76rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    border: 1px solid var(--status-ok-border);
+    background: var(--status-ok-bg);
+    color: var(--status-ok);
+  }
+
+  .vc-lab-status-pill.is-closed {
+    border-color: var(--status-warn-border);
+    background: var(--status-warn-bg);
+    color: var(--status-warn);
+  }
+
+  .vc-lab-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+  }
+
+  .vc-contact-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr);
+    gap: 36px;
+    align-items: start;
+  }
+
+  .vc-contact-hub {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    position: sticky;
+    top: 96px;
+  }
+
+  .vc-contact-ledger {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .vc-ledger-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--border2);
+    transition: background-color 0.18s ease-out;
+  }
+
+  .vc-ledger-row:last-child {
+    border-bottom: none;
+  }
+
+  .vc-ledger-row:hover {
+    background: var(--surface);
+  }
+
+  .vc-ledger-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .vc-ledger-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .vc-ledger-body {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .vc-ledger-label {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+  }
+
+  .vc-ledger-value {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text-heading);
+    line-height: 1.38;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .vc-ledger-sub {
+    font-size: 0.8rem;
+    color: var(--text-sub);
+    margin-top: 4px;
+    line-height: 1.45;
+  }
+
+  .vc-ledger-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .vc-contact-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--input-bg);
+    color: var(--text);
+    transition:
+      background-color 0.16s ease-out,
+      border-color 0.16s ease-out,
+      color 0.16s ease-out;
+    white-space: nowrap;
+  }
+
+  .vc-contact-action-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .vc-contact-action-btn.is-primary {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+
+  .vc-contact-action-btn.is-primary:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+  }
+
+  .vc-contact-action-btn.is-copied {
+    border-color: var(--status-ok-border);
+    background: var(--status-ok-bg);
+    color: var(--status-ok);
+  }
+
+  .vc-contact-form-panel {
+    background: var(--card);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 30px 30px 28px;
+    min-width: 0;
+  }
+
+  .vc-form-panel-header {
+    margin-bottom: 22px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border2);
+  }
+
+  .vc-form-panel-title {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 1.16rem;
+    font-weight: 800;
+    color: var(--text-heading);
+    margin: 0 0 6px;
+    letter-spacing: -0.02em;
+  }
+
+  .vc-form-routing-line {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .vc-form-routing-line strong {
+    color: var(--accent);
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 700;
+  }
+
+  .vc-contact-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .vc-form-row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .vc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .vc-field-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .vc-field-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-sub);
+  }
+
+  .vc-field-req {
+    color: var(--accent);
+    margin-left: 3px;
+  }
+
+  .vc-field-counter {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .vc-input,
+  .vc-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--input-bg);
+    color: var(--text);
+    caret-color: var(--accent);
+    font-family: inherit;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    transition: border-color 0.16s ease-out, background-color 0.16s ease-out;
+  }
+
+  .vc-input.is-mono {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .vc-input::placeholder,
+  .vc-textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 0.85;
+  }
+
+  .vc-input:hover,
+  .vc-textarea:hover {
+    border-color: var(--text-muted);
+  }
+
+  .vc-input:focus,
+  .vc-textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--card);
+  }
+
+  .vc-input[aria-invalid="true"],
+  .vc-textarea[aria-invalid="true"] {
+    border-color: var(--status-err);
+    background: var(--status-err-bg);
+  }
+
+  .vc-textarea {
+    min-height: 126px;
+    resize: vertical;
+  }
+
+  .vc-order-inline-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .vc-field-error {
+    font-size: 0.76rem;
+    color: var(--status-err);
+    line-height: 1.4;
+    margin: 0;
+  }
+
+  .vc-topic-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .vc-topic-chip {
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--input-bg);
+    color: var(--text-sub);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color 0.16s ease-out,
+      border-color 0.16s ease-out,
+      color 0.16s ease-out;
+  }
+
+  .vc-topic-chip:hover {
+    border-color: var(--accent);
+    color: var(--text-heading);
+  }
+
+  .vc-topic-chip[aria-checked="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+  }
+
+  .vc-submit-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 22px;
+    border-radius: 12px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--accent-contrast);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.16s ease-out, transform 0.16s ease-out;
+  }
+
+  .vc-submit-btn:hover:not(:disabled) {
+    opacity: 0.92;
+    transform: translateY(-1px);
+  }
+
+  .vc-submit-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .vc-btn-spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: vcContactSpin 0.75s linear infinite;
+  }
+
+  @keyframes vcContactSpin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .vc-form-privacy {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+    margin: 2px 0 0;
+    text-align: center;
+  }
+
+  .vc-form-alert-err {
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--status-err-border);
+    background: var(--status-err-bg);
+    color: var(--status-err);
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+
+  .vc-ticket-success {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 8px 0 4px;
+  }
+
+  .vc-ticket-badge-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--status-ok-bg);
+    border: 1px solid var(--status-ok-border);
+    color: var(--status-ok);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .vc-ticket-title {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--text-heading);
+    margin: 0;
+  }
+
+  .vc-ticket-desc {
+    font-size: 0.88rem;
+    line-height: 1.62;
+    color: var(--text-sub);
+    margin: 0;
+  }
+
+  .vc-ticket-code-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px dashed var(--border-dashed);
+  }
+
+  .vc-ticket-code-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .vc-ticket-code-label {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .vc-ticket-code-val {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 1024px) {
+    .vc-contact-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+    }
+
+    .vc-contact-hub {
+      position: static;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .vc-form-row-2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .vc-ledger-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .vc-ledger-actions {
+      justify-content: flex-start;
+      padding-left: 52px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    /* 1. Tắt các hiệu ứng trang trí lặp vô hạn hoặc dịch chuyển không gian */
+    .marquee-track,
+    .float-chip,
+    .blink,
+    .badge-dot,
+    .terminal {
+      animation: none;
+      transform: none;
+    }
+
+    /* 2. Reveal hiển thị ngay bằng độ mờ nhẹ, không trượt dọc từ dưới lên */
+    .reveal {
+      opacity: 1;
+      transform: none;
+      transition: opacity 0.16s ease-out;
+    }
+
+    /* 3. Thẻ & nút phản hồi bằng màu sắc / độ mờ nhanh gọn, không nhấc bổng (translateY) */
+    .product-card,
+    .cat-card,
+    .feature-card,
+    .post-card,
+    .featured-post,
+    .post-horizontal,
+    .forum-post-card,
+    .btn-primary,
+    .btn-outline,
+    .btn-auth,
+    .btn-p,
+    .btn-o {
+      transition:
+        opacity 0.15s ease-out,
+        background-color 0.15s ease-out,
+        border-color 0.15s ease-out,
+        color 0.15s ease-out;
+    }
+
+    .product-card:hover,
+    .cat-card:hover,
+    .post-card:hover,
+    .featured-post:hover,
+    .post-horizontal:hover,
+    .forum-post-card:hover,
+    .btn-primary:hover,
+    .btn-auth:hover,
+    .btn-p:hover,
+    .vc-submit-btn:hover,
+    .product-card:hover .main-img {
+      transform: none;
+    }
+
+    .vc-faq-chevron {
+      transition: color 0.15s ease-out;
+    }
+
+    /* 4. Ngăn kéo, giỏ hàng, modal và toast chuyển trạng thái bằng mờ nhẹ, không trượt dài */
+    .cart-drawer,
+    .vc-mobile-drawer,
+    .vc-mobile-drawer-overlay,
+    .toast {
+      animation: none;
+      transition: opacity 0.16s ease-out;
+    }
+
+    /* 5. GIỮ LẠI phản hồi xoay theo nấc êm & nhịp mờ cho các trạng thái đang tải / đối soát */
+    .vc-loading-spinner,
+    [data-loading-spinner="true"] {
+      animation: vcReducedSpin 1.8s steps(8, end) infinite;
+    }
+
+    .vc-loading-pulse,
+    [data-loading-pulse="true"] {
+      animation: vcReducedPulse 1.8s ease-in-out infinite;
+      transform: none;
+    }
+  }
+}

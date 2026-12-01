@@ -1,0 +1,643 @@
+/* ==========================================================================
+   VOLTCORE STANDALONE CONTACT PAGE STYLES (Vite-bundled — cache-hashed)
+   Đồng bộ ngôn ngữ thiết kế Shop / Account / Blog trên cả Sáng & Tối
+   ========================================================================== */
+
+.vc-contact-page {
+  position: relative;
+  z-index: 1;
+  background: var(--bg);
+  color: var(--text);
+  min-height: calc(100vh - 160px);
+}
+
+.vc-contact-page ::selection {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Dải tiêu đề trên cùng đồng bộ với .shop-hero của VoltCore */
+.vc-contact-hero {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 118px 5% 46px;
+}
+
+.vc-contact-hero-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.vc-contact-hero-copy {
+  max-width: 720px;
+}
+
+.vc-contact-heading {
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(1.85rem, 3.2vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  color: var(--text-heading);
+  margin: 0 0 14px;
+  text-wrap: balance;
+}
+
+.vc-contact-heading span {
+  color: var(--accent);
+}
+
+.vc-contact-lead {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.68;
+  color: var(--text-sub);
+  margin: 0;
+  max-width: 66ch;
+}
+
+.vc-lab-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border: 1px solid var(--status-ok-border);
+  background: var(--status-ok-bg);
+  color: var(--status-ok);
+}
+
+.vc-lab-status-pill.is-closed {
+  border-color: var(--status-warn-border);
+  background: var(--status-warn-bg);
+  color: var(--status-warn);
+}
+
+.vc-lab-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* Thân trang 2 cột cân đối */
+.vc-contact-body {
+  padding: 48px 5% 88px;
+}
+
+.vc-contact-grid {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(320px, 0.82fr) minmax(0, 1.18fr);
+  gap: 32px;
+  align-items: start;
+}
+
+/* Cột trái: Thẻ kênh liên hệ trực tiếp */
+.vc-contact-hub {
+  position: sticky;
+  top: 94px;
+  min-width: 0;
+}
+
+.vc-contact-channels-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  position: relative;
+}
+
+.vc-contact-channels-card::before,
+.vc-contact-form-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+}
+
+.vc-ledger-row {
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--border2);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: background-color 0.16s ease-out;
+}
+
+.vc-ledger-row:last-child {
+  border-bottom: none;
+}
+
+.vc-ledger-row:hover {
+  background: var(--surface);
+}
+
+.vc-ledger-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.vc-ledger-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vc-ledger-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.vc-ledger-label {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.vc-ledger-value {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-heading);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.vc-ledger-sub {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.85rem;
+  color: var(--text-sub);
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.vc-ledger-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-left: 56px;
+}
+
+.vc-contact-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--text);
+  transition:
+    background-color 0.16s ease-out,
+    border-color 0.16s ease-out,
+    color 0.16s ease-out;
+  white-space: nowrap;
+}
+
+.vc-contact-action-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vc-contact-action-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.vc-contact-action-btn.is-primary:hover {
+  opacity: 0.92;
+  color: var(--accent-contrast);
+  background: var(--accent);
+}
+
+.vc-contact-action-btn.is-copied {
+  border-color: var(--status-ok-border);
+  background: var(--status-ok-bg);
+  color: var(--status-ok);
+}
+
+.vc-contact-sla-foot {
+  padding: 14px 24px;
+  background: var(--surface);
+  border-top: 1px solid var(--border2);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.82rem;
+  color: var(--text-sub);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  line-height: 1.45;
+}
+
+.vc-contact-sla-foot svg {
+  color: var(--accent2);
+  flex-shrink: 0;
+}
+
+/* Cột phải: Khung Form Liên hệ & Tư vấn Kỹ thuật */
+.vc-contact-form-panel {
+  background: var(--card-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 32px 34px 30px;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.vc-form-panel-header {
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border2);
+}
+
+.vc-form-panel-title {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 1.24rem;
+  font-weight: 800;
+  color: var(--text-heading);
+  margin: 0 0 6px;
+  letter-spacing: -0.02em;
+}
+
+.vc-form-routing-line {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.88rem;
+  color: var(--text-sub);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.vc-form-routing-line strong {
+  color: var(--accent);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.vc-contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.vc-form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.vc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.vc-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vc-field-label {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-sub);
+}
+
+.vc-field-req {
+  color: var(--accent);
+  margin-left: 3px;
+}
+
+.vc-field-counter {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-input,
+.vc-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--text);
+  caret-color: var(--accent);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.94rem;
+  line-height: 1.48;
+  transition: border-color 0.16s ease-out, background-color 0.16s ease-out;
+}
+
+.vc-input.is-mono {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-input::placeholder,
+.vc-textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+.vc-input:hover,
+.vc-textarea:hover {
+  border-color: var(--text-muted);
+}
+
+.vc-input:focus,
+.vc-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--card);
+}
+
+.vc-input[aria-invalid="true"],
+.vc-textarea[aria-invalid="true"] {
+  border-color: var(--status-err);
+  background: var(--status-err-bg);
+}
+
+.vc-textarea {
+  min-height: 136px;
+  resize: vertical;
+}
+
+.vc-order-inline-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vc-field-error {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.8rem;
+  color: var(--status-err);
+  line-height: 1.4;
+  margin: 0;
+}
+
+/* Chủ đề chọn nhanh (Chips) */
+.vc-topic-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vc-topic-chip {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--text-sub);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease-out,
+    border-color 0.16s ease-out,
+    color 0.16s ease-out;
+}
+
+.vc-topic-chip:hover {
+  border-color: var(--accent);
+  color: var(--text-heading);
+  background: var(--accent-soft);
+}
+
+.vc-topic-chip[aria-checked="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.vc-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 13px 24px;
+  border-radius: 12px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: opacity 0.16s ease-out, transform 0.16s ease-out;
+}
+
+.vc-submit-btn:hover:not(:disabled) {
+  opacity: 0.93;
+  transform: translateY(-1px);
+}
+
+.vc-submit-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.vc-btn-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: vcContactSpin 0.75s linear infinite;
+}
+
+@keyframes vcContactSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vc-form-privacy {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 2px 0 0;
+  text-align: center;
+}
+
+.vc-form-alert-err {
+  padding: 12px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--status-err-border);
+  background: var(--status-err-bg);
+  color: var(--status-err);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.vc-ticket-success {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 0 4px;
+}
+
+.vc-ticket-badge-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--status-ok-bg);
+  border: 1px solid var(--status-ok-border);
+  color: var(--status-ok);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vc-ticket-title {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--text-heading);
+  margin: 0;
+}
+
+.vc-ticket-desc {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.92rem;
+  line-height: 1.62;
+  color: var(--text-sub);
+  margin: 0;
+}
+
+.vc-ticket-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 15px 18px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px dashed var(--border-dashed);
+}
+
+.vc-ticket-code-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vc-ticket-code-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.vc-ticket-code-val {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1024px) {
+  .vc-contact-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .vc-contact-hub {
+    position: static;
+  }
+}
+
+@media (max-width: 680px) {
+  .vc-contact-hero {
+    padding: 86px 16px 30px;
+  }
+
+  .vc-contact-body {
+    padding: 26px 14px 64px;
+  }
+
+  .vc-form-row-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vc-contact-form-panel {
+    padding: 22px 18px;
+  }
+
+  .vc-ledger-row {
+    padding: 18px 16px;
+  }
+
+  .vc-ledger-actions {
+    padding-left: 0;
+  }
+
+  .vc-input,
+  .vc-textarea {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vc-submit-btn:hover {
+    transform: none;
+  }
+}

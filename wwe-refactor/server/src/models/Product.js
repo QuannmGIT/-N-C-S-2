@@ -12,6 +12,7 @@ const productSchema = new mongoose.Schema({
     data:        { type: Buffer, default: null }, // Lưu dữ liệu nhị phân nguyên bản của ảnh (BSON BinData)
     contentType: { type: String, default: "image/png" }
   },
+  costPrice:   { type: Number, required: true, default: 0, min: 0 }, // Giá gốc / giá vốn nhập hàng của từng sản phẩm
   price:       { type: Number, required: true, min: 0 },
   oldPrice:    { type: Number, default: null },
   badge:       { type: String, enum: ["sale", "hot", "new", null], default: null },

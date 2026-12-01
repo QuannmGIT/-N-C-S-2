@@ -1,23 +1,43 @@
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart, changeQty, removeItem, clearCart } from "../lib/cart.js";
 import { vnd } from "../lib/format.js";
 import { useToast } from "../lib/toast.jsx";
-import carts from "/assets/icons/cart.svg"
-/**
- * Cart drawer — port of shop.html's .cart-overlay / .cart-drawer block and its
- * renderCartDrawer / changeQty / removeItem / clearCart script logic.
- */
+import { useTranslation } from "../lib/i18n.jsx";
+import { withImageWidth } from "../lib/imageOptimize.js";
+import carts from "/assets/icons/cart.svg";
+
 export default function CartDrawer({ open, onClose }) {
   const cart = useCart();
   const toast = useToast();
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, onClose]);
+
   return (
     <>
-      <div className={`cart-overlay${open ? " open" : ""}`} onClick={onClose} />
-      <div className={`cart-drawer${open ? " open" : ""}`}>
+      <div
+        className={`cart-overlay${open ? " open" : ""}`}
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <aside
+        className={`cart-drawer${open ? " open" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("cart.title")}
+        aria-hidden={!open}
+      >
         <div className="cart-header">
           <h2>
             <img
@@ -25,9 +45,14 @@ export default function CartDrawer({ open, onClose }) {
               alt=""
               className="cart-icon cart-icon-light"
             />{" "}
-            Your Cart
+            {t("cart.title")}
           </h2>
-          <button className="cart-close" onClick={onClose}>
+          <button
+            type="button"
+            className="cart-close"
+            aria-label={t("common.close")}
+            onClick={onClose}
+          >
             ✕
           </button>
         </div>
@@ -38,9 +63,9 @@ export default function CartDrawer({ open, onClose }) {
               <div className="cart-empty-icon">
                 <img src={carts} alt="" />
               </div>
-              <div>Your cart is empty</div>
+              <div>{t("cart.empty")}</div>
               <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                Add some products to get started
+                {t("cart.emptyDesc")}
               </div>
             </div>
           ) : (
@@ -48,8 +73,12 @@ export default function CartDrawer({ open, onClose }) {
               <div className="cart-item" key={item.id}>
                 <div className="cart-item-img">
                   <img
-                    src={item.img}
+                    src={withImageWidth(item.img, 120)}
                     alt={item.name}
+                    width="56"
+                    height="56"
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       e.target.src = "/assets/products/Microcontrollers.png";
                     }}
@@ -61,23 +90,28 @@ export default function CartDrawer({ open, onClose }) {
                 </div>
                 <div className="cart-item-controls">
                   <button
+                    type="button"
                     className="qty-btn"
+                    aria-label={`Tăng số lượng ${item.name}`}
                     onClick={() => changeQty(item.id, 1)}
                   >
                     +
                   </button>
                   <span className="qty-val">{item.qty}</span>
                   <button
+                    type="button"
                     className="qty-btn"
+                    aria-label={`Giảm số lượng ${item.name}`}
                     onClick={() => changeQty(item.id, -1)}
                   >
                     −
                   </button>
                   <button
+                    type="button"
                     className="remove-btn"
                     onClick={() => removeItem(item.id)}
                   >
-                    ✕ remove
+                    ✕ {t("cart.remove")}
                   </button>
                 </div>
               </div>
@@ -90,27 +124,28 @@ export default function CartDrawer({ open, onClose }) {
           style={{ display: cart.length ? "block" : "none" }}
         >
           <div className="cart-subtotal">
-            <span>Subtotal</span>
+            <span>{t("cart.subtotal")}</span>
             <span>{vnd(subtotal)}</span>
           </div>
           <button
+            type="button"
             className="checkout-btn"
             onClick={() => {
               if (cart.length === 0) {
-                toast("Giỏ hàng của bạn đang trống!");
+                toast(t("cart.empty"));
                 return;
               }
               onClose();
               navigate("/checkout");
             }}
           >
-            Checkout →
+            {t("cart.checkout")} →
           </button>
-          <button className="clear-btn" onClick={() => clearCart()}>
-            Remove all items
+          <button type="button" className="clear-btn" onClick={() => clearCart()}>
+            {t("cart.clear")}
           </button>
         </div>
-      </div>
+      </aside>
     </>
   );
 }

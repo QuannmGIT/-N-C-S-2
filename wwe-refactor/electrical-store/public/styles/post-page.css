@@ -1,3 +1,4 @@
+@layer page {
 /* Ported verbatim from the ~300-line inline <style> block in the original
    post.html (post.html loaded no external CSS — this file *is* the page CSS). */
 
@@ -181,9 +182,9 @@ article h1 {
   color:#e8e0d5; font-size:0.85rem; line-height:1.7;
 }
 .post-content blockquote {
-  border-left:3px solid var(--accent2);
+  border:1px solid rgba(26,107,74,0.28);
   padding:16px 20px; margin:28px 0;
-  background:rgba(26,107,74,0.06); border-radius:0 10px 10px 0;
+  background:rgba(26,107,74,0.06); border-radius:12px;
 }
 .post-content blockquote p { color:var(--ink2); font-style:italic; margin:0; }
 
@@ -298,3 +299,4 @@ footer {
 .footer-links a { color:rgba(255,255,255,.5); text-decoration:none; font-size:.84rem; transition:color .2s; }
 .footer-links a:hover { color:#fff; }
 .footer-bottom { display:flex; justify-content:space-between; font-size:.8rem; color:rgba(255,255,255,.35); }
+}

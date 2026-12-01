@@ -4,9 +4,15 @@ import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
 import { usePageStylesheets } from "../lib/usePageStyles.js";
 import { api } from "../lib/api.js";
+import { useAuth } from "../lib/auth.jsx";
 
 export default function SignupPage() {
   const ready = usePageStylesheets(["/styles/variant/auth.css"]);
+  const { setUser } = useAuth();
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [alertMsg, setAlertMsg] = useState(null);
   const [alertType, setAlertType] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,7 +25,6 @@ export default function SignupPage() {
 
   useEffect(() => {
     document.title = "Đăng ký - VoltCore";
-    document.documentElement.lang = "vi";
   }, []);
 
   if (!ready) return null;
@@ -27,15 +32,12 @@ export default function SignupPage() {
   const onSubmit = async (e) => {
     e.preventDefault();
 
-    const username = document.getElementById("username").value.trim();
-    const email = document.getElementById("email").value.trim();
-    const password = document.getElementById("password").value;
-    const confirmPassword = document.getElementById("confirmPassword").value;
+    const cleanUser = username.trim();
+    const cleanEmail = email.trim();
 
-    // identical client-side validation to the original signup.html
-    if (username.length < 3)
+    if (cleanUser.length < 3)
       return showAlert("Tên đăng nhập phải có ít nhất 3 ký tự", "error");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))
       return showAlert("Email không hợp lệ", "error");
     if (password.length < 6)
       return showAlert("Mật khẩu phải có ít nhất 6 ký tự", "error");
@@ -45,16 +47,22 @@ export default function SignupPage() {
     setBusy(true);
     try {
       const res = await api("/api/auth/signup", {
-        username,
-        email,
+        username: cleanUser,
+        email: cleanEmail,
         password,
         confirmPassword,
       });
       if (!res.ok) {
         showAlert(res.data.error || "Đăng ký thất bại", "error");
       } else {
+        setUser({
+          id: res.data.id || null,
+          username: res.data.username || cleanUser,
+          email: res.data.email || cleanEmail,
+          role: res.data.role || "customer",
+        });
         showAlert("Đăng ký thành công! Đang chuyển hướng...", "success");
-        setTimeout(() => navigate("/"), 800);
+        setTimeout(() => navigate("/"), 700);
       }
     } catch {
       showAlert("Không thể kết nối server", "error");
@@ -80,19 +88,20 @@ export default function SignupPage() {
         }
       />
 
-      <div className="auth-wrapper">
+      <main className="auth-wrapper">
         <div className="auth-card">
           <div className="auth-header">
-            <div className="auth-badge">
-              <span className="badge-dot"></span> Join VoltCore
-            </div>
             <h1>
               Create <span>Account</span>
             </h1>
-            <p>Tạo tài khoản để lưu sản phẩm yêu thích và theo dõi đơn hàng</p>
+            <p>Tạo tài khoản để mua sắm, theo dõi đơn hàng và đăng bài chia sẻ</p>
           </div>
 
-          {alertMsg && <div className={`alert ${alertType}`}>{alertMsg}</div>}
+          {alertMsg && (
+            <div className={`alert ${alertType}`} role="alert">
+              {alertMsg}
+            </div>
+          )}
 
           <form id="signupForm" onSubmit={onSubmit} noValidate>
             <div className="form-group">
@@ -101,6 +110,8 @@ export default function SignupPage() {
                 type="text"
                 id="username"
                 name="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 placeholder="Tối thiểu 3 ký tự"
                 autoComplete="username"
                 required
@@ -112,6 +123,8 @@ export default function SignupPage() {
                 type="email"
                 id="email"
                 name="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder="ban@email.com"
                 autoComplete="email"
                 required
@@ -123,6 +136,8 @@ export default function SignupPage() {
                 type="password"
                 id="password"
                 name="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
                 placeholder="Tối thiểu 6 ký tự"
                 autoComplete="new-password"
                 required
@@ -134,6 +149,8 @@ export default function SignupPage() {
                 type="password"
                 id="confirmPassword"
                 name="confirmPassword"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Nhập lại mật khẩu"
                 autoComplete="new-password"
                 required
@@ -148,7 +165,7 @@ export default function SignupPage() {
             Đã có tài khoản? <Link to="/login">Đăng nhập</Link>
           </div>
         </div>
-      </div>
+      </main>
 
       <Footer variant="auth" />
     </>

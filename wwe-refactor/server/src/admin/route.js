@@ -6,10 +6,37 @@ import Product from "../models/Product.js";
 import Category from "../models/Category.js";
 import Article from "../models/Article.js";
 import Order from "../models/Order.js";
+import PaymentSetting from "../models/PaymentSetting.js";
+import ContactMessage, { CONTACT_STATUSES } from "../models/ContactMessage.js";
 import { ApiError } from "../handler/error.js";
-import { seedMongoDB, loadBinaryImage } from "../database/seed-mongo.js";
+import fixedWindowLimiter from "../handler/rate-limit.js";
+import { sanitizeArticleHtml, sanitizePlainText } from "../lib/sanitizeHtml.js";
+import { seedMongoDB } from "../database/seed-mongo.js";
+import {
+  loadOptimizedBinaryImage,
+  optimizeInlineHtmlImages,
+  invalidateProductImage,
+  invalidateArticleImage,
+} from "../lib/imageOptimizer.js";
+import { resolveSeedCostPrice } from "../database/seed.js";
+import {
+  getEffectivePaymentConfig,
+  fetchRecentBankTransactions,
+} from "../orders/paymentVerifier.js";
 
 const adminRouter = Router();
+
+const adminLoginLimiter = fixedWindowLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  message: "Quá nhiều lần đăng nhập Admin thất bại, vui lòng thử lại sau 15 phút.",
+});
+
+function regenerateSession(req) {
+  return new Promise((resolve, reject) =>
+    req.session.regenerate((err) => (err ? reject(err) : resolve()))
+  );
+}
 
 function requireAdmin(req, res, next) {
   if (req.session?.role !== "admin") {
@@ -19,17 +46,21 @@ function requireAdmin(req, res, next) {
 }
 
 /**
- * 1. Đăng nhập dành riêng cho Dev / Admin
- * Tài khoản: gay | Mật khẩu: mafugay
+ * 1. Đăng nhập dành riêng cho Dev / Admin (có Rate Limit + chống Session Fixation)
  */
-adminRouter.post("/login", async (req, res, next) => {
+adminRouter.post("/login", adminLoginLimiter, async (req, res, next) => {
   try {
     const { username, password } = req.body ?? {};
     if (!username || !password) {
       return next(ApiError.badRequest("Vui lòng nhập tài khoản và mật khẩu"));
     }
 
-    const admin = await User.findOne({ username: String(username).trim() });
+    const rawIdentity = String(username).trim();
+    const admin = rawIdentity.includes("@")
+      ? await User.findOne({ email: rawIdentity.toLowerCase() })
+      : await User.findOne({
+          username: { $regex: `^${rawIdentity.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+        });
     if (!admin || admin.role !== "admin") {
       return next(ApiError.unauthorized("Tài khoản không có quyền Admin"));
     }
@@ -39,7 +70,8 @@ adminRouter.post("/login", async (req, res, next) => {
       return next(ApiError.unauthorized("Mật khẩu không chính xác"));
     }
 
-    // Khởi tạo phiên đăng nhập Admin
+    // Xoay vòng Session ID trước khi gán quyền Admin (chống Session Fixation)
+    await regenerateSession(req);
     req.session.userId = admin._id.toString();
     req.session.username = admin.username;
     req.session.role = "admin";
@@ -82,14 +114,25 @@ adminRouter.get("/me", async (req, res) => {
  */
 adminRouter.get("/stats", requireAdmin, async (req, res, next) => {
   try {
-    const [userCount, googleUserCount, productCount, catCount, articleCount] =
-      await Promise.all([
-        User.countDocuments(),
-        User.countDocuments({ googleId: { $ne: null } }),
-        Product.countDocuments(),
-        Category.countDocuments(),
-        Article.countDocuments(),
-      ]);
+    const [
+      userCount,
+      googleUserCount,
+      productCount,
+      catCount,
+      articleCount,
+      pendingArticleCount,
+      contactCount,
+      newContactCount,
+    ] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ googleId: { $ne: null } }),
+      Product.countDocuments(),
+      Category.countDocuments(),
+      Article.countDocuments(),
+      Article.countDocuments({ approvalStatus: "pending", isDeleted: { $ne: true } }),
+      ContactMessage.countDocuments(),
+      ContactMessage.countDocuments({ status: "new" }),
+    ]);
 
     const memUsage = process.memoryUsage();
 
@@ -106,6 +149,9 @@ adminRouter.get("/stats", requireAdmin, async (req, res, next) => {
         products: productCount,
         categories: catCount,
         articles: articleCount,
+        pendingArticles: pendingArticleCount,
+        contacts: contactCount,
+        newContacts: newContactCount,
       },
       system: {
         nodeVersion: process.version,
@@ -154,8 +200,12 @@ adminRouter.delete("/users/:id", requireAdmin, async (req, res, next) => {
   try {
     const target = await User.findById(req.params.id);
     if (!target) return next(ApiError.notFound("Không tìm thấy người dùng"));
-    if (target.username === "gay") {
-      return next(ApiError.badRequest("Không được phép xóa tài khoản Dev/Admin gốc"));
+    if (
+      target.username === "gay" ||
+      target.email === "voltcoresupport@gmail.com" ||
+      String(target.username).toLowerCase() === "voltcoresupport"
+    ) {
+      return next(ApiError.badRequest("Không được phép xóa tài khoản Quản trị hệ thống"));
     }
     await User.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: `Đã xóa người dùng @${target.username}` });
@@ -165,7 +215,7 @@ adminRouter.delete("/users/:id", requireAdmin, async (req, res, next) => {
 });
 
 /**
- * 7. Danh sách toàn bộ linh kiện trong kho (Bao gồm cả linh kiện đã ẩn)
+ * 7. Danh sách toàn bộ linh kiện trong kho (Bao gồm cả linh kiện đã ẩn & giá gốc)
  */
 adminRouter.get("/products", requireAdmin, async (req, res, next) => {
   try {
@@ -173,29 +223,54 @@ adminRouter.get("/products", requireAdmin, async (req, res, next) => {
       .select("-imageData.data")
       .sort({ createdAt: -1 })
       .lean();
-    res.json(products);
+    res.json(
+      products.map((p) => ({
+        ...p,
+        costPrice:
+          Number(p.costPrice) > 0
+            ? Number(p.costPrice)
+            : resolveSeedCostPrice(p.slug, p.price),
+      }))
+    );
   } catch (err) {
     next(err);
   }
 });
 
 /**
- * 8. Thêm linh kiện mới vào MongoDB
+ * 8. Thêm linh kiện mới vào MongoDB (bao gồm giá gốc costPrice)
  */
 adminRouter.post("/products", requireAdmin, async (req, res, next) => {
   try {
-    const { name, categoryKey, brand, price, oldPrice, stock, specs, img, badge } =
-      req.body ?? {};
+    const {
+      name,
+      categoryKey,
+      brand,
+      costPrice,
+      price,
+      oldPrice,
+      stock,
+      specs,
+      img,
+      badge,
+    } = req.body ?? {};
 
     if (!name || !categoryKey || price === undefined || price === "") {
       return next(ApiError.badRequest("Vui lòng điền tên, danh mục và giá sản phẩm"));
     }
 
     const numPrice = Number(price);
+    const numCostPrice =
+      costPrice !== undefined && costPrice !== "" && costPrice !== null
+        ? Number(costPrice)
+        : Math.round(numPrice * 0.65);
     const numStock = stock !== undefined && stock !== "" ? Number(stock) : 0;
 
     if (numPrice < 0) {
-      return next(ApiError.badRequest("Giá sản phẩm không thể âm (phải >= 0)"));
+      return next(ApiError.badRequest("Giá bán sản phẩm không thể âm (phải >= 0)"));
+    }
+    if (numCostPrice < 0 || Number.isNaN(numCostPrice)) {
+      return next(ApiError.badRequest("Giá gốc sản phẩm không thể âm (phải >= 0)"));
     }
     if (numStock < 0) {
       return next(ApiError.badRequest("Số lượng tồn kho không thể âm (phải >= 0)"));
@@ -217,7 +292,7 @@ adminRouter.post("/products", requireAdmin, async (req, res, next) => {
     // Khi số lượng về 0 thì sản phẩm phải bị ẩn đi khỏi cửa hàng
     const shouldHide = numStock <= 0;
 
-    const bin = loadBinaryImage(img);
+    const bin = await loadOptimizedBinaryImage(img, "product");
 
     const product = await Product.create({
       slug,
@@ -226,13 +301,15 @@ adminRouter.post("/products", requireAdmin, async (req, res, next) => {
       brand: brand ? String(brand).trim() : "VoltCore",
       specs: specs ? String(specs).trim() : "",
       img: `/api/products/${slug}/image`,
-      imageData: bin || { data: null, contentType: "image/png" },
+      imageData: bin || { data: null, contentType: "image/webp" },
+      costPrice: numCostPrice,
       price: numPrice,
       oldPrice: oldPrice ? Number(oldPrice) : null,
       stock: numStock,
       badge: badge || null,
       isDeleted: shouldHide,
     });
+    invalidateProductImage(slug);
 
     res.json({ success: true, product });
   } catch (err) {
@@ -241,11 +318,12 @@ adminRouter.post("/products", requireAdmin, async (req, res, next) => {
 });
 
 /**
- * 9. Cập nhật thông tin linh kiện (Tên, danh mục, giá bán, tồn kho, ảnh, specs)
+ * 9. Cập nhật thông tin linh kiện (Tên, danh mục, giá gốc, giá bán, tồn kho, ảnh, specs)
  */
 adminRouter.put("/products/:id", requireAdmin, async (req, res, next) => {
   try {
-    const { name, categoryKey, brand, price, oldPrice, stock, specs, img } = req.body ?? {};
+    const { name, categoryKey, brand, costPrice, price, oldPrice, stock, specs, img } =
+      req.body ?? {};
     if (!name || !categoryKey || price === undefined || price === "") {
       return next(ApiError.badRequest("Vui lòng điền đủ tên, danh mục và giá sản phẩm"));
     }
@@ -254,7 +332,7 @@ adminRouter.put("/products/:id", requireAdmin, async (req, res, next) => {
     const numStock = stock !== undefined && stock !== "" ? Number(stock) : 0;
 
     if (numPrice < 0) {
-      return next(ApiError.badRequest("Giá sản phẩm không thể âm (phải >= 0)"));
+      return next(ApiError.badRequest("Giá bán sản phẩm không thể âm (phải >= 0)"));
     }
     if (numStock < 0) {
       return next(ApiError.badRequest("Số lượng tồn kho không thể âm (phải >= 0)"));
@@ -266,16 +344,24 @@ adminRouter.put("/products/:id", requireAdmin, async (req, res, next) => {
       price: numPrice,
       stock: numStock,
     };
+    if (costPrice !== undefined && costPrice !== "" && costPrice !== null) {
+      const numCostPrice = Number(costPrice);
+      if (numCostPrice < 0 || Number.isNaN(numCostPrice)) {
+        return next(ApiError.badRequest("Giá gốc sản phẩm không thể âm (phải >= 0)"));
+      }
+      updateData.costPrice = numCostPrice;
+    }
     if (brand !== undefined) updateData.brand = String(brand).trim();
     if (specs !== undefined) updateData.specs = String(specs).trim();
     if (img !== undefined && String(img).trim()) {
       const rawImg = String(img).trim();
-      const bin = loadBinaryImage(rawImg);
+      const bin = await loadOptimizedBinaryImage(rawImg, "product");
       if (bin) {
         updateData.imageData = bin;
         const existing = await Product.findById(req.params.id).select("slug");
         if (existing) {
-          updateData.img = `/api/products/${existing.slug}/image`;
+          invalidateProductImage(existing.slug);
+          updateData.img = `/api/products/${existing.slug}/image?v=${Date.now()}`;
         } else {
           updateData.img = rawImg;
         }
@@ -346,7 +432,7 @@ adminRouter.post("/reset-seed", requireAdmin, async (req, res, next) => {
 });
 
 /**
- * 13. Danh sách toàn bộ bài viết Blog (Bao gồm cả bài viết đã ẩn)
+ * 13. Danh sách toàn bộ bài viết Blog (Ưu tiên bài chờ duyệt lên đầu, bao gồm cả bài đã ẩn / từ chối)
  */
 adminRouter.get("/articles", requireAdmin, async (req, res, next) => {
   try {
@@ -354,7 +440,70 @@ adminRouter.get("/articles", requireAdmin, async (req, res, next) => {
       .select("-imageData.data")
       .sort({ createdAt: -1 })
       .lean();
-    res.json(articles);
+
+    const normalized = articles.map((a) => ({
+      ...a,
+      approvalStatus: a.approvalStatus || "approved",
+      rejectionReason: a.rejectionReason || "",
+    }));
+
+    normalized.sort((a, b) => {
+      const aPending = a.approvalStatus === "pending" ? 0 : 1;
+      const bPending = b.approvalStatus === "pending" ? 0 : 1;
+      if (aPending !== bPending) return aPending - bPending;
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+
+    res.json(normalized);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * 13b. Xét duyệt bài viết Blog (Approve / Reject / Pending)
+ */
+adminRouter.patch("/articles/:id/review", requireAdmin, async (req, res, next) => {
+  try {
+    const { status, reason } = req.body ?? {};
+    if (!["approved", "rejected", "pending"].includes(status)) {
+      return next(ApiError.badRequest("Trạng thái xét duyệt không hợp lệ"));
+    }
+
+    const article = await Article.findById(req.params.id);
+    if (!article) return next(ApiError.notFound("Không tìm thấy bài viết"));
+
+    article.approvalStatus = status;
+    article.reviewedAt = new Date();
+    article.reviewedBy = req.session?.username || "admin";
+
+    if (status === "approved") {
+      article.rejectionReason = "";
+      article.isDeleted = false;
+      if (!article.published) {
+        article.published = new Date().toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
+      }
+    } else if (status === "rejected") {
+      article.rejectionReason = reason ? String(reason).trim() : "";
+    }
+
+    await article.save();
+
+    res.json({
+      success: true,
+      approvalStatus: article.approvalStatus,
+      article,
+      message:
+        status === "approved"
+          ? `Đã duyệt và cho phép hiển thị bài viết "${article.title}" trên Blog!`
+          : status === "rejected"
+          ? `Đã từ chối bài viết "${article.title}"`
+          : `Đã chuyển "${article.title}" về trạng thái chờ duyệt`,
+    });
   } catch (err) {
     next(err);
   }
@@ -412,9 +561,15 @@ adminRouter.post("/articles", requireAdmin, async (req, res, next) => {
       ? tags.split(",").map((t) => t.trim()).filter(Boolean)
       : [];
 
-    const finalContentHtml = contentHtml && String(contentHtml).trim() ? String(contentHtml).trim() : `<p>${String(excerpt || title).trim()}</p>`;
+    const rawContentHtml =
+      contentHtml && String(contentHtml).trim()
+        ? String(contentHtml).trim()
+        : `<p>${String(excerpt || title).trim()}</p>`;
+    const finalContentHtml = await optimizeInlineHtmlImages(
+      sanitizeArticleHtml(rawContentHtml)
+    );
 
-    const bin = loadBinaryImage(img);
+    const bin = await loadOptimizedBinaryImage(img, "article");
 
     const article = await Article.create({
       slug,
@@ -426,7 +581,7 @@ adminRouter.post("/articles", requireAdmin, async (req, res, next) => {
       minutes: Number(minutes) > 0 ? Number(minutes) : 5,
       reads: 0,
       img: bin ? `/api/articles/${slug}/image` : (img && String(img).trim() ? String(img).trim() : null),
-      imageData: bin || { data: null, contentType: "image/png" },
+      imageData: bin || { data: null, contentType: "image/webp" },
       emoji: "🔌",
       excerpt: excerpt ? String(excerpt).trim() : "",
       contentHtml: finalContentHtml,
@@ -435,6 +590,7 @@ adminRouter.post("/articles", requireAdmin, async (req, res, next) => {
       featured: Boolean(featured),
       isDeleted: false,
     });
+    invalidateArticleImage(slug);
 
     res.json({ success: true, article });
   } catch (err) {
@@ -475,18 +631,21 @@ adminRouter.put("/articles/:id", requireAdmin, async (req, res, next) => {
     if (minutes !== undefined) updateData.minutes = Number(minutes) > 0 ? Number(minutes) : 5;
     if (excerpt !== undefined) updateData.excerpt = String(excerpt).trim();
     if (contentHtml !== undefined) {
-      updateData.contentHtml = String(contentHtml).trim();
+      updateData.contentHtml = await optimizeInlineHtmlImages(
+        sanitizeArticleHtml(contentHtml)
+      );
       updateData.toc = extractTocFromHtml(updateData.contentHtml);
     }
     if (img !== undefined) {
       const rawImg = String(img).trim();
       if (rawImg) {
-        const bin = loadBinaryImage(rawImg);
+        const bin = await loadOptimizedBinaryImage(rawImg, "article");
         if (bin) {
           updateData.imageData = bin;
           const existing = await Article.findById(req.params.id).select("slug");
           if (existing) {
-            updateData.img = `/api/articles/${existing.slug}/image`;
+            invalidateArticleImage(existing.slug);
+            updateData.img = `/api/articles/${existing.slug}/image?v=${Date.now()}`;
           } else {
             updateData.img = rawImg;
           }
@@ -494,8 +653,10 @@ adminRouter.put("/articles/:id", requireAdmin, async (req, res, next) => {
           updateData.img = rawImg;
         }
       } else {
+        const existing = await Article.findById(req.params.id).select("slug");
+        if (existing) invalidateArticleImage(existing.slug);
         updateData.img = null;
-        updateData.imageData = { data: null, contentType: "image/png" };
+        updateData.imageData = { data: null, contentType: "image/webp" };
       }
     }
     if (featured !== undefined) updateData.featured = Boolean(featured);
@@ -551,14 +712,32 @@ adminRouter.delete("/articles/:id", requireAdmin, async (req, res, next) => {
 });
 
 /**
- * 18. Quản lý doanh thu & danh sách đơn hàng cho Dev
+ * 18. Quản lý doanh thu, giá vốn & lợi nhuận danh sách đơn hàng cho Dev/Admin
  */
 adminRouter.get("/revenue", requireAdmin, async (req, res, next) => {
   try {
-    const orders = await Order.find().sort({ createdAt: -1 }).lean();
+    const [orders, allProducts] = await Promise.all([
+      Order.find().sort({ createdAt: -1 }).lean(),
+      Product.find().select("slug name costPrice price").lean(),
+    ]);
+
+    const costBySlug = {};
+    const costByName = {};
+    for (const p of allProducts) {
+      const resolvedCost =
+        Number(p.costPrice) > 0
+          ? Number(p.costPrice)
+          : resolveSeedCostPrice(p.slug, p.price);
+      if (p.slug) costBySlug[p.slug] = resolvedCost;
+      if (p.name) costByName[p.name] = resolvedCost;
+    }
 
     let totalRevenue = 0;
+    let totalGoodsRevenue = 0;
+    let totalCost = 0;
+    let totalProfit = 0;
     let pendingRevenue = 0;
+    let pendingProfit = 0;
     let paidOrdersCount = 0;
     let unpaidOrdersCount = 0;
     let cancelledOrdersCount = 0;
@@ -567,56 +746,120 @@ adminRouter.get("/revenue", requireAdmin, async (req, res, next) => {
 
     const productSalesMap = {};
 
-    for (const ord of orders) {
+    const enrichedOrders = orders.map((ord) => {
+      let orderGoodsRevenue = 0;
+      let orderCost = 0;
+
+      const enrichedItems = Array.isArray(ord.items)
+        ? ord.items.map((item) => {
+            const qty = Math.max(1, Number(item.quantity || item.qty) || 1);
+            const unitPrice = Number(item.price) || 0;
+            const unitCost =
+              Number(item.costPrice) > 0
+                ? Number(item.costPrice)
+                : costBySlug[item.slug] !== undefined
+                ? costBySlug[item.slug]
+                : costByName[item.name] !== undefined
+                ? costByName[item.name]
+                : resolveSeedCostPrice(item.slug, unitPrice);
+
+            orderGoodsRevenue += unitPrice * qty;
+            orderCost += unitCost * qty;
+
+            return {
+              ...item,
+              costPrice: unitCost,
+              profit: (unitPrice - unitCost) * qty,
+            };
+          })
+        : [];
+
+      const discount = Number(ord.discount) || 0;
+      const netGoodsRevenue = Math.max(0, orderGoodsRevenue - discount);
+      const orderProfit = netGoodsRevenue - orderCost;
+
       if (ord.paymentStatus === "PAID") {
         totalRevenue += ord.totalAmount || 0;
+        totalGoodsRevenue += netGoodsRevenue;
+        totalCost += orderCost;
+        totalProfit += orderProfit;
         paidOrdersCount += 1;
+
         if (ord.paymentMethod === "BANK_TRANSFER") {
           vietqrRevenue += ord.totalAmount || 0;
         } else if (ord.paymentMethod === "COD") {
           codRevenue += ord.totalAmount || 0;
         }
 
-        // Tích lũy doanh số sản phẩm đã thanh toán
-        if (Array.isArray(ord.items)) {
-          for (const item of ord.items) {
-            const key = item.slug || item.name;
-            if (!productSalesMap[key]) {
-              productSalesMap[key] = {
-                name: item.name,
-                slug: item.slug,
-                image: item.image,
-                quantity: 0,
-                revenue: 0,
-              };
-            }
-            productSalesMap[key].quantity += item.quantity || 1;
-            productSalesMap[key].revenue += (item.price || 0) * (item.quantity || 1);
+        // Tích lũy doanh số & lợi nhuận sản phẩm đã thanh toán
+        for (const item of enrichedItems) {
+          const key = item.slug || item.name;
+          const qty = Math.max(1, Number(item.quantity || item.qty) || 1);
+          const unitPrice = Number(item.price) || 0;
+          const unitCost = Number(item.costPrice) || 0;
+          if (!productSalesMap[key]) {
+            productSalesMap[key] = {
+              name: item.name,
+              slug: item.slug,
+              image: item.image,
+              costPrice: unitCost,
+              unitPrice,
+              quantity: 0,
+              revenue: 0,
+              totalCost: 0,
+              profit: 0,
+            };
           }
+          productSalesMap[key].quantity += qty;
+          productSalesMap[key].revenue += unitPrice * qty;
+          productSalesMap[key].totalCost += unitCost * qty;
+          productSalesMap[key].profit += (unitPrice - unitCost) * qty;
         }
       } else if (ord.status === "CANCELLED") {
         cancelledOrdersCount += 1;
       } else {
         pendingRevenue += ord.totalAmount || 0;
+        pendingProfit += orderProfit;
         unpaidOrdersCount += 1;
       }
-    }
 
-    const topProducts = Object.values(productSalesMap).sort((a, b) => b.revenue - a.revenue).slice(0, 8);
+      return {
+        ...ord,
+        items: enrichedItems,
+        totalCost: orderCost,
+        profit: orderProfit,
+      };
+    });
+
+    const topProducts = Object.values(productSalesMap)
+      .sort((a, b) => b.profit - a.profit || b.revenue - a.revenue)
+      .slice(0, 8);
+
+    const profitMargin =
+      totalGoodsRevenue > 0
+        ? Number(((totalProfit / totalGoodsRevenue) * 100).toFixed(1))
+        : 0;
 
     res.json({
       summary: {
         totalRevenue,
+        totalGoodsRevenue,
+        totalCost,
+        totalProfit,
+        profitMargin,
         pendingRevenue,
-        totalOrders: orders.length,
+        pendingProfit,
+        totalOrders: enrichedOrders.length,
         paidOrdersCount,
         unpaidOrdersCount,
         cancelledOrdersCount,
         vietqrRevenue,
         codRevenue,
         aov: paidOrdersCount > 0 ? Math.round(totalRevenue / paidOrdersCount) : 0,
+        avgProfitPerOrder:
+          paidOrdersCount > 0 ? Math.round(totalProfit / paidOrdersCount) : 0,
       },
-      orders,
+      orders: enrichedOrders,
       topProducts,
     });
   } catch (err) {
@@ -661,6 +904,218 @@ adminRouter.delete("/orders/:id", requireAdmin, async (req, res, next) => {
     const order = await Order.findByIdAndDelete(req.params.id);
     if (!order) return next(ApiError.notFound("Không tìm thấy đơn hàng"));
     res.json({ success: true, message: `Đã xóa đơn hàng ${order.orderCode}` });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * 21. Đọc & Cập nhật cấu hình đối soát thanh toán VietQR tự động (SePay / Casso / Google Apps Script)
+ */
+adminRouter.get("/payment-settings", requireAdmin, async (req, res, next) => {
+  try {
+    const cfg = await getEffectivePaymentConfig();
+    res.json({
+      ...cfg,
+      envConfigured: {
+        sepay: Boolean(process.env.SEPAY_API_TOKEN && process.env.SEPAY_API_TOKEN.trim()),
+        casso: Boolean(process.env.CASSO_API_KEY && process.env.CASSO_API_KEY.trim()),
+        appsScript: Boolean(
+          process.env.PAYMENT_SHEET_API_URL && process.env.PAYMENT_SHEET_API_URL.trim()
+        ),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.put("/payment-settings", requireAdmin, async (req, res, next) => {
+  try {
+    const {
+      enabled = true,
+      provider = "sepay",
+      bankId = "MB",
+      bankName = "MB Bank (Quân Đội)",
+      bankBin = "970422",
+      accountNo = "33669917012007",
+      accountName = "NGO MINH QUAN",
+      sepayApiToken = "",
+      cassoApiKey = "",
+      sheetScriptUrl = "",
+      webhookSecret = "",
+    } = req.body ?? {};
+
+    const validProviders = ["sepay", "casso", "apps_script", "webhook_only"];
+    const cleanProvider = validProviders.includes(provider) ? provider : "sepay";
+
+    await PaymentSetting.findOneAndUpdate(
+      { key: "default" },
+      {
+        key: "default",
+        enabled: Boolean(enabled),
+        provider: cleanProvider,
+        bankId: String(bankId || "MB").trim(),
+        bankName: String(bankName || "MB Bank (Quân Đội)").trim(),
+        bankBin: String(bankBin || "970422").trim(),
+        accountNo: String(accountNo || "33669917012007").trim(),
+        accountName: String(accountName || "NGO MINH QUAN").trim(),
+        sepayApiToken: String(sepayApiToken || "").trim(),
+        cassoApiKey: String(cassoApiKey || "").trim(),
+        sheetScriptUrl: String(sheetScriptUrl || "").trim(),
+        webhookSecret: String(webhookSecret || "").trim(),
+      },
+      { upsert: true, new: true }
+    );
+
+    const updatedCfg = await getEffectivePaymentConfig();
+    res.json({
+      success: true,
+      message: "Đã lưu cấu hình tự động kiểm tra thanh toán VietQR!",
+      settings: updatedCfg,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post("/payment-settings/test", requireAdmin, async (req, res) => {
+  try {
+    const { transactions, gateway, configured } = await fetchRecentBankTransactions({
+      bypassCache: true,
+    });
+    if (!configured) {
+      return res.json({
+        success: false,
+        configured: false,
+        message:
+          "Chưa điền API Token (SePay / Casso) hoặc URL Google Apps Script. Hiện hệ thống đang ở chế độ chờ nhận Webhook / Admin gạch nợ.",
+      });
+    }
+    res.json({
+      success: true,
+      configured: true,
+      gateway,
+      transactionCount: transactions.length,
+      sampleTransactions: transactions.slice(0, 3),
+      message: `Kết nối ${gateway} thành công! Đọc được ${transactions.length} giao dịch tiền vào gần nhất.`,
+    });
+  } catch (err) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Không thể kết nối tới API ngân hàng. Vui lòng kiểm tra lại Token / URL!",
+    });
+  }
+});
+
+/**
+ * 22. Quản trị Liên hệ & Hỗ trợ Kỹ thuật (VoltCoreSupport@gmail.com)
+ */
+adminRouter.get("/contacts", requireAdmin, async (req, res, next) => {
+  try {
+    const statusFilter = sanitizePlainText(req.query.status || "all", 20);
+    const topicFilter = sanitizePlainText(req.query.topic || "all", 40);
+    const search = sanitizePlainText(req.query.search || "", 80);
+
+    const query = {};
+    if (statusFilter !== "all" && CONTACT_STATUSES.includes(statusFilter)) {
+      query.status = statusFilter;
+    }
+    if (topicFilter !== "all") {
+      query.topic = topicFilter;
+    }
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(escaped, "i");
+      query.$or = [
+        { ticketCode: re },
+        { fullName: re },
+        { email: re },
+        { phone: re },
+        { orderCode: re },
+        { message: re },
+      ];
+    }
+
+    const [items, totalCount, newCount, inProgressCount, resolvedCount] =
+      await Promise.all([
+        ContactMessage.find(query).sort({ createdAt: -1 }).limit(300).lean(),
+        ContactMessage.countDocuments(),
+        ContactMessage.countDocuments({ status: "new" }),
+        ContactMessage.countDocuments({ status: "in_progress" }),
+        ContactMessage.countDocuments({ status: "resolved" }),
+      ]);
+
+    res.json({
+      recipientInbox: "VoltCoreSupport@gmail.com",
+      summary: {
+        total: totalCount,
+        new: newCount,
+        inProgress: inProgressCount,
+        resolved: resolvedCount,
+      },
+      items,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.patch("/contacts/:id/status", requireAdmin, async (req, res, next) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return next(ApiError.badRequest("Mã yêu cầu liên hệ không hợp lệ"));
+    }
+
+    const status = sanitizePlainText(req.body?.status || "", 20);
+    if (!CONTACT_STATUSES.includes(status)) {
+      return next(ApiError.badRequest("Trạng thái xử lý không hợp lệ"));
+    }
+
+    const update = {
+      status,
+      handledBy: req.session?.username || "VoltCoreSupport",
+      handledAt: new Date(),
+    };
+    if (req.body?.adminNote !== undefined) {
+      update.adminNote = sanitizePlainText(req.body.adminNote, 1000);
+    }
+
+    const updated = await ContactMessage.findByIdAndUpdate(
+      req.params.id,
+      { $set: update },
+      { returnDocument: "after" }
+    ).lean();
+
+    if (!updated) {
+      return next(ApiError.notFound("Không tìm thấy yêu cầu liên hệ"));
+    }
+
+    res.json({
+      success: true,
+      message: `Đã cập nhật trạng thái phiếu ${updated.ticketCode}`,
+      item: updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete("/contacts/:id", requireAdmin, async (req, res, next) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return next(ApiError.badRequest("Mã yêu cầu liên hệ không hợp lệ"));
+    }
+
+    const deleted = await ContactMessage.findByIdAndDelete(req.params.id).lean();
+    if (!deleted) {
+      return next(ApiError.notFound("Không tìm thấy yêu cầu liên hệ"));
+    }
+
+    res.json({
+      success: true,
+      message: `Đã xóa phiếu liên hệ ${deleted.ticketCode}`,
+    });
   } catch (err) {
     next(err);
   }

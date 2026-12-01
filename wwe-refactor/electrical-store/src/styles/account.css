@@ -1,0 +1,495 @@
+/* ==========================================================================
+   VOLTCORE ACCOUNT & ORDER HISTORY STYLES (Vite-bundled — cache-hashed)
+   Đồng bộ 100% biến ngữ nghĩa Sáng / Tối của VoltCore
+   ========================================================================== */
+
+.vc-account-shell {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.vc-account-orders-card {
+  width: 100%;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 30px 32px;
+  box-shadow: var(--shadow-card);
+  position: relative;
+  overflow: hidden;
+}
+
+.vc-account-orders-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+}
+
+.vc-orders-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.vc-orders-heading-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vc-orders-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  padding: 5px 13px;
+  margin-bottom: 4px;
+}
+
+.vc-orders-kicker-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.vc-orders-title {
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(1.35rem, 2.2vw, 1.72rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-heading);
+  margin: 0;
+}
+
+.vc-orders-subtitle {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.92rem;
+  color: var(--text-sub);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.vc-orders-lookup-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-orders-lookup-input {
+  min-width: 245px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--text);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8rem;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.vc-orders-lookup-input::placeholder {
+  color: var(--text-muted);
+}
+
+.vc-orders-lookup-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--card);
+}
+
+.vc-orders-lookup-btn {
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.vc-orders-lookup-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+/* Dải thống kê tóm tắt đơn hàng */
+.vc-orders-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.vc-orders-stat-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vc-orders-stat-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.vc-orders-stat-val {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-orders-stat-val.is-accent {
+  color: var(--accent);
+}
+
+.vc-orders-stat-val.is-ok {
+  color: var(--status-ok);
+}
+
+/* Khung bảng Lịch sử Đơn hàng (chuẩn bố cục NEWWEB, đồng bộ bảng màu VoltCore) */
+.vc-orders-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card-solid);
+}
+
+.vc-orders-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 780px;
+  font-family: "DM Sans", system-ui, sans-serif;
+}
+
+.vc-orders-table thead tr {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.vc-orders-table th {
+  padding: 13px 18px;
+  text-align: left;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+.vc-orders-table th.is-right,
+.vc-orders-table td.is-right {
+  text-align: right;
+}
+
+.vc-orders-table tbody tr {
+  border-bottom: 1px solid var(--border2);
+  transition: background-color 0.15s ease;
+}
+
+.vc-orders-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.vc-orders-table tbody tr:hover {
+  background: var(--surface);
+}
+
+.vc-orders-table td {
+  padding: 16px 18px;
+  vertical-align: middle;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.vc-order-code-cell {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-heading);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-order-code-link {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.vc-order-code-link:hover {
+  color: var(--accent);
+}
+
+.vc-order-date-cell {
+  white-space: nowrap;
+  color: var(--text-sub);
+  font-size: 0.87rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-order-items-cell {
+  max-width: 310px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-sub);
+  font-size: 0.88rem;
+}
+
+.vc-order-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.73rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.vc-order-pill.is-method {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-sub);
+}
+
+.vc-order-pill.is-paid {
+  background: var(--status-ok-bg);
+  border: 1px solid var(--status-ok-border);
+  color: var(--status-ok);
+}
+
+.vc-order-pill.is-shipping {
+  background: var(--status-info-bg);
+  border: 1px solid var(--status-info-border);
+  color: var(--status-info);
+}
+
+.vc-order-pill.is-pending {
+  background: var(--status-warn-bg);
+  border: 1px solid var(--status-warn-border);
+  color: var(--status-warn);
+}
+
+.vc-order-pill.is-cancelled {
+  background: var(--status-err-bg);
+  border: 1px solid var(--status-err-border);
+  color: var(--status-err);
+}
+
+.vc-order-total-cell {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-heading);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-order-invoice-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.vc-order-invoice-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.vc-orders-empty {
+  padding: 40px 24px;
+  border-radius: 14px;
+  border: 1px dashed var(--border-dashed);
+  background: var(--surface);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.vc-orders-empty h3 {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-heading);
+  margin: 0;
+}
+
+.vc-orders-empty p {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.88rem;
+  color: var(--text-sub);
+  max-width: 48ch;
+  line-height: 1.58;
+  margin: 0 0 6px;
+}
+
+/* Ảnh đại diện cá nhân cho phép nhấn để tải ảnh mới */
+.vc-profile-avatar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 18px;
+}
+
+.vc-profile-avatar-btn {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--accent-border);
+  background: var(--surface);
+  cursor: pointer;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.vc-profile-avatar-btn:hover:not(:disabled),
+.vc-profile-avatar-btn:focus-visible {
+  border-color: var(--accent);
+  transform: scale(1.03);
+}
+
+.vc-profile-avatar-btn:disabled {
+  cursor: wait;
+  opacity: 0.78;
+}
+
+.vc-profile-avatar-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(15, 20, 28, 0.62);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.vc-profile-avatar-btn:hover .vc-profile-avatar-overlay,
+.vc-profile-avatar-btn:focus-visible .vc-profile-avatar-overlay,
+.vc-profile-avatar-overlay.is-uploading {
+  opacity: 1;
+}
+
+.vc-profile-avatar-hint {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.45;
+  max-width: 280px;
+}
+
+/* Lưới 2 cột Hồ sơ & Bảo mật phía dưới */
+.vc-account-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+
+.vc-account-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.vc-account-grid .auth-card {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .vc-account-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vc-orders-stats-strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .vc-account-orders-card {
+    padding: 22px 16px;
+  }
+
+  .vc-orders-lookup-bar {
+    width: 100%;
+  }
+
+  .vc-orders-lookup-input {
+    flex: 1;
+    min-width: 0;
+  }
+}

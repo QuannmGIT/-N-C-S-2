@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
 import Tabs from "../components/Tabs.jsx";
@@ -9,6 +9,10 @@ import { usePageStylesheets } from "../lib/usePageStyles.js";
 import { useApi } from "../lib/useApi.js";
 import { useToast } from "../lib/toast.jsx";
 import { addToCart } from "../lib/cart.js";
+import { vnd } from "../lib/format.js";
+import { useTranslation } from "../lib/i18n.jsx";
+import { rankProductsByQuery, scoreProductMatch } from "../lib/fuzzySearch.js";
+import { withImageWidth } from "../lib/imageOptimize.js";
 
 const BRANDS = [
   "Arduino Official",
@@ -21,50 +25,88 @@ const BRANDS = [
 
 export default function HomePage() {
   const ready = usePageStylesheets(["/styles/variant/style.css"]);
+  const { t } = useTranslation();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchWrapRef = useRef(null);
   const toast = useToast();
   const navigate = useNavigate();
 
-  // Live catalogue: categories with counts + the full product list (the
-  // store's whole catalogue fits on one page — same data the old
-  // src/data/products.js carried).
   const cats = useApi("/api/categories");
-  const products = useApi("/api/products", { limit: 16 });
+  const products = useApi("/api/products", { limit: 48 });
 
-  // Document title, matching the original <title> of main.html
   useEffect(() => {
     document.title = "VoltCore - Electronic Components";
   }, []);
 
-  // Only after the stylesheet is live, so no unstyled FOUC (same as a fresh
-  // load of the original page). (All hooks above and below run before this
-  // early return — rules of hooks)
+  // Đóng dropdown gợi ý khi click ra ngoài thanh search
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   if (!ready) return null;
 
   const categoryList = cats.data ?? [];
   const tabList = [
-    { key: "all", label: "All" },
+    { key: "all", label: t("common.all") },
     ...categoryList.map((c) => ({ key: c.key, label: c.name })),
   ];
 
-  const items = products.data?.items ?? [];
-  const list =
-    filter === "all" ? items : items.filter((p) => p.category === filter);
-  const total = products.data?.total ?? items.length;
+  const allItems = products.data?.items ?? [];
+  const categoryFiltered =
+    filter === "all" ? allItems : allItems.filter((p) => p.category === filter);
+
+  // Tìm kiếm gần đúng trực tiếp trên danh sách sản phẩm trang Home: khớp tên đúng nhất lên đầu, gần đúng ở sau
+  const trimmedSearch = search.trim();
+  const list = trimmedSearch
+    ? rankProductsByQuery(categoryFiltered, trimmedSearch)
+    : categoryFiltered.slice(0, 16);
+
+  // Gợi ý nhanh trên thanh search Navbar (toàn bộ kho linh kiện)
+  const quickMatches = trimmedSearch
+    ? rankProductsByQuery(allItems, trimmedSearch)
+        .slice(0, 6)
+        .map((item, idx) => ({
+          item,
+          isBest: idx === 0 || scoreProductMatch(item, trimmedSearch) >= 650,
+        }))
+    : [];
 
   const goSearch = (value) => {
     const q = value.trim();
+    setSearchOpen(false);
     if (q) navigate(`/shop?q=${encodeURIComponent(q)}`);
   };
 
   const handleAdd = (product, btn) => {
     addToCart(product);
     toast(`Added: ${product.name}`);
-    // keep the original pulse animation on the + button
     btn?.classList.remove("pulse");
     void btn?.offsetWidth;
     btn?.classList.add("pulse");
+  };
+
+  const dropUi = {
+    bg: "var(--elevated-bg)",
+    border: "1px solid var(--border-strong)",
+    shadow: "var(--shadow-card-hover)",
+    rowHover: "var(--accent-soft)",
+    divider: "var(--border2)",
+    text: "var(--text)",
+    muted: "var(--text-muted)",
+    accent: "var(--accent)",
+    bestBg: "var(--accent-soft)",
+    bestColor: "var(--accent)",
+    approxBg: "var(--tag-bg)",
+    approxColor: "var(--text-muted)",
+    thumbBg: "var(--input-bg)",
   };
 
   return (
@@ -74,63 +116,217 @@ export default function HomePage() {
         links={[
           { label: "Products", to: "/shop" },
           { label: "Categories", to: "#categories-section" },
-          { label: "Projects", to: "/projects" },
           { label: "Blog", to: "/blog" },
-          { label: "Contact", to: "#contact-section" },
+          { label: "Contact", to: "/contact" },
         ]}
         right={
-          <input
-            className="search-bar"
-            type="text"
-            placeholder="Search components..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") goSearch(search);
-            }}
-          />
+          <div ref={searchWrapRef} style={{ position: "relative" }}>
+            <input
+              className="search-bar"
+              type="text"
+              placeholder={t("nav.searchPlaceholder")}
+              value={search}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setSearchOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") goSearch(search);
+                if (e.key === "Escape") setSearchOpen(false);
+              }}
+            />
+
+            {/* DROPDOWN TÌM KIẾM GẦN ĐÚNG TRỰC TIẾP */}
+            {searchOpen && trimmedSearch && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 8px)",
+                  right: 0,
+                  width: "min(380px, 90vw)",
+                  background: dropUi.bg,
+                  border: dropUi.border,
+                  borderRadius: "12px",
+                  boxShadow: dropUi.shadow,
+                  zIndex: 2000,
+                  overflow: "hidden",
+                  fontFamily: "'JetBrains Mono', monospace",
+                }}
+              >
+                {quickMatches.length > 0 ? (
+                  <>
+                    <div style={{ maxHeight: "340px", overflowY: "auto" }}>
+                      {quickMatches.map(({ item, isBest }) => (
+                        <button
+                          key={item.slug}
+                          type="button"
+                          onClick={() => goSearch(item.name)}
+                          style={{
+                            width: "100%",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "12px",
+                            padding: "10px 14px",
+                            background: "transparent",
+                            border: "none",
+                            borderBottom: `1px solid ${dropUi.divider}`,
+                            cursor: "pointer",
+                            textAlign: "left",
+                            color: dropUi.text,
+                            fontFamily: "inherit",
+                            transition: "background 0.15s",
+                          }}
+                          onMouseOver={(e) => {
+                            e.currentTarget.style.background = dropUi.rowHover;
+                          }}
+                          onMouseOut={(e) => {
+                            e.currentTarget.style.background = "transparent";
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: "42px",
+                              height: "42px",
+                              borderRadius: "8px",
+                              background: dropUi.thumbBg,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              flexShrink: 0,
+                              padding: "4px",
+                            }}
+                          >
+                            <img
+                              src={withImageWidth(item.img, 120)}
+                              alt=""
+                              width="36"
+                              height="36"
+                              loading="lazy"
+                              decoding="async"
+                              style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                            />
+                          </div>
+
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                marginBottom: "2px",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: "0.78rem",
+                                  fontWeight: 700,
+                                  color: dropUi.text,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {item.name}
+                              </span>
+                            </div>
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                fontSize: "0.7rem",
+                              }}
+                            >
+                              <span style={{ color: dropUi.accent, fontWeight: 700 }}>
+                                {vnd(item.price)}
+                              </span>
+                              <span
+                                style={{
+                                  padding: "1px 6px",
+                                  borderRadius: "4px",
+                                  fontSize: "0.64rem",
+                                  fontWeight: 700,
+                                  background: isBest ? dropUi.bestBg : dropUi.approxBg,
+                                  color: isBest ? dropUi.bestColor : dropUi.approxColor,
+                                }}
+                              >
+                                {isBest ? t("shop.bestMatch") : t("shop.approxMatch")}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => goSearch(trimmedSearch)}
+                      style={{
+                        width: "100%",
+                        padding: "10px 14px",
+                        background: dropUi.rowHover,
+                        border: "none",
+                        color: dropUi.accent,
+                        fontFamily: "inherit",
+                        fontSize: "0.76rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        textAlign: "center",
+                      }}
+                    >
+                      {t("shop.viewAllResults", { q: trimmedSearch })}
+                    </button>
+                  </>
+                ) : (
+                  <div
+                    style={{
+                      padding: "16px 14px",
+                      fontSize: "0.78rem",
+                      color: dropUi.muted,
+                      textAlign: "center",
+                    }}
+                  >
+                    {t("shop.noProducts")}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         }
       />
 
+      <main>
       <section className="hero">
         <div className="hero-left">
           <div className="hero-badge">
-            <span className="badge-dot"></span> National Delivery · Fast 24h
-            Shipping
+            <span className="badge-dot"></span> {t("home.badge")}
           </div>
           <h1>
-            Electronic
+            {t("home.title1")}
             <br />
-            <span className="line-accent">Components</span>
+            <span className="line-accent">{t("home.title2")}</span>
             <br />
-            <span className="line-orange">Future-Proof</span>
+            <span className="line-orange">{t("home.title3")}</span>
           </h1>
-          <p className="hero-desc">
-            Providing high-quality semiconductor components, sensors, and IoT
-            modules for engineers and tech enthusiasts.
-          </p>
+          <p className="hero-desc">{t("home.desc")}</p>
           <div className="hero-ctas">
             <button className="btn-primary" onClick={() => navigate("/shop")}>
-              Shop Now
-            </button>
-            <button className="btn-outline">
-              <Link to="/projects" className="no-underline">
-                View Projects
-              </Link>
+              {t("home.shopNow")}
             </button>
           </div>
           <div className="hero-stats">
             <div className="stat">
               <span className="stat-num">15k+</span>
-              <span className="stat-label">Products</span>
+              <span className="stat-label">{t("home.productsCount")}</span>
             </div>
             <div className="stat">
               <span className="stat-num">200+</span>
-              <span className="stat-label">Brands</span>
+              <span className="stat-label">{t("home.brandsCount")}</span>
             </div>
             <div className="stat">
               <span className="stat-num">24/7</span>
-              <span className="stat-label">Technical Support</span>
+              <span className="stat-label">{t("home.support247")}</span>
             </div>
           </div>
         </div>
@@ -145,7 +341,7 @@ export default function HomePage() {
                   color: "var(--accent)",
                 }}
               >
-                <img src="/assets/products/Microcontrollers.png" alt="" />
+                <img src="/assets/products/Microcontrollers.png" alt="" width="36" height="36" fetchPriority="high" decoding="async" />
               </div>
               <span>STM32F405 ARM</span>
             </div>
@@ -157,7 +353,7 @@ export default function HomePage() {
                   color: "var(--accent2)",
                 }}
               >
-                <img src="/assets/products/LiPo 3.7V 5000mAh.png" alt="" />
+                <img src="/assets/products/LiPo 3.7V 5000mAh.png" alt="" width="36" height="36" decoding="async" />
               </div>
               <span>LiPo 3.7V 5000mAh</span>
             </div>
@@ -169,7 +365,7 @@ export default function HomePage() {
                   color: "var(--accent3)",
                 }}
               >
-                <img src="/assets/products/LoRa Mesh Module.png" alt="" />
+                <img src="/assets/products/LoRa Mesh Module.png" alt="" width="36" height="36" decoding="async" />
               </div>
               <span>LoRa Mesh Module</span>
             </div>
@@ -222,27 +418,34 @@ export default function HomePage() {
 
       <Reveal>
         <section id="categories-section" className="categories">
-          <span className="section-label">Browse by Category</span>
-          <h2 className="section-title">Professional Components</h2>
-          <p className="section-sub">
-            Carefully selected components, guaranteed genuine with full
-            documentation.
-          </p>
+          <span className="section-label">{t("home.categoriesTitle")}</span>
+          <h2 className="section-title">
+            {t("common.all")} {t("nav.products")}
+          </h2>
+          <p className="section-sub">{t("home.categoriesDesc")}</p>
 
           <div className="cat-grid">
             {categoryList.map((c) => (
               <div
                 className="cat-card"
                 key={c.key}
+                role="link"
+                tabIndex={0}
                 style={{ cursor: "pointer" }}
                 onClick={() => navigate(`/shop?category=${c.key}`)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    navigate(`/shop?category=${c.key}`);
+                  }
+                }}
               >
                 <div className="cat-icon">
-                  <img src={c.img} alt={`${c.name} Icon`} />
+                  <img src={c.img} alt={`${c.name} Icon`} loading="lazy" />
                 </div>
                 <h3 className="cat-name">{c.name}</h3>
                 <p className="cat-count">
-                  {c.productCount.toLocaleString("vi-VN")} Products
+                  {c.productCount.toLocaleString("vi-VN")} {t("home.productsCount")}
                 </p>
                 <div className="cat-arrow">→</div>
               </div>
@@ -255,12 +458,11 @@ export default function HomePage() {
         <section id="product-section" className="products">
           <div className="filter-header">
             <div>
-              <span className="section-label">Featured Products</span>
-              <h2 className="section-title">New Arrivals</h2>
+              <span className="section-label">{t("home.dealsTitle")}</span>
+              <h2 className="section-title">{t("home.dealsDesc")}</h2>
             </div>
             <div className="product-count">
-              Showing <span>{list.length}</span> of{" "}
-              {total.toLocaleString("vi-VN")} items
+              {t("shop.showingProducts", { count: list.length })}
             </div>
           </div>
 
@@ -280,7 +482,7 @@ export default function HomePage() {
                 style={{ padding: "8px 20px" }}
                 onClick={products.retry}
               >
-                Retry
+                {t("common.retry")}
               </button>
             </div>
           ) : products.loading && list.length === 0 ? (
@@ -291,7 +493,17 @@ export default function HomePage() {
                 padding: "48px 0",
               }}
             >
-              Loading products…
+              {t("common.loading")}
+            </div>
+          ) : list.length === 0 ? (
+            <div
+              style={{
+                textAlign: "center",
+                color: "var(--text-muted)",
+                padding: "48px 0",
+              }}
+            >
+              {t("shop.noProducts")}
             </div>
           ) : null}
 
@@ -346,47 +558,36 @@ export default function HomePage() {
       </Reveal>
 
       <Reveal>
-        <section id="contact-section" className="features">
-          <div className="features-grid">
+        <section id="features-section" className="features">
+          <div
+            className="features-grid"
+            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}
+          >
             <div className="feature-card">
               <span className="feature-icon">
-                <img src="/assets/icons/quality-assurance.svg" alt="" />
+                <img src="/assets/icons/quality-assurance.svg" alt="" loading="lazy" />
               </span>
-              <h4 className="feature-title">Quality Assurance</h4>
-              <p className="feature-desc">
-                All products are tested before shipping to customers.
-              </p>
+              <h4 className="feature-title">{t("features.qualityTitle")}</h4>
+              <p className="feature-desc">{t("features.qualityDesc")}</p>
             </div>
             <div className="feature-card">
               <span className="feature-icon">
-                <img src="/assets/icons/shipping.svg" alt="" />
+                <img src="/assets/icons/shipping.svg" alt="" loading="lazy" />
               </span>
-              <h4 className="feature-title">Lightning Shipping</h4>
-              <p className="feature-desc">
-                Fast shipping within 2 hours in inner-city areas.
-              </p>
+              <h4 className="feature-title">{t("features.shippingTitle")}</h4>
+              <p className="feature-desc">{t("features.shippingDesc")}</p>
             </div>
             <div className="feature-card">
               <span className="feature-icon">
-                <img src="/assets/icons/reward-points.svg" alt="" />
+                <img src="/assets/icons/tech-support.svg" alt="" loading="lazy" />
               </span>
-              <h4 className="feature-title">Reward Points</h4>
-              <p className="feature-desc">
-                Accumulate points for every order to get direct discounts.
-              </p>
-            </div>
-            <div className="feature-card">
-              <span className="feature-icon">
-                <img src="/assets/icons/tech-support.svg" alt="" />
-              </span>
-              <h4 className="feature-title">Tech Support</h4>
-              <p className="feature-desc">
-                Our team of engineers is ready to assist with your projects.
-              </p>
+              <h4 className="feature-title">{t("features.supportTitle")}</h4>
+              <p className="feature-desc">{t("features.supportDesc")}</p>
             </div>
           </div>
         </section>
       </Reveal>
+      </main>
 
       <Footer variant="store" />
     </>

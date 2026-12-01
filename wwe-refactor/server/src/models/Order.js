@@ -7,9 +7,10 @@ const orderItemSchema = new mongoose.Schema(
     slug:     { type: String, required: true },
     name:     { type: String, required: true },
     brand:    { type: String },
-    image:    { type: String },
-    price:    { type: Number, required: true }, // Snapshot giá tại thời điểm mua
-    quantity: { type: Number, required: true, min: 1 },
+    image:     { type: String },
+    costPrice: { type: Number, default: 0, min: 0 }, // Snapshot giá gốc tại thời điểm mua
+    price:     { type: Number, required: true }, // Snapshot giá bán tại thời điểm mua
+    quantity:  { type: Number, required: true, min: 1 },
   },
   { _id: false }
 );
@@ -69,6 +70,13 @@ const orderSchema = new mongoose.Schema(
       enum: ["UNPAID", "PAID"],
       default: "UNPAID",
     },
+    paymentInfo: {
+      gateway:       { type: String, default: "" },
+      transactionId: { type: String, default: "" },
+      paidAmount:    { type: Number, default: 0 },
+      paidAt:        { type: Date, default: null },
+      rawContent:    { type: String, default: "" },
+    },
     status: {
       type: String,
       enum: ["PENDING", "CONFIRMED", "SHIPPING", "COMPLETED", "CANCELLED"],
@@ -81,7 +89,6 @@ const orderSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-orderSchema.index({ orderCode: 1 }, { unique: true });
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ user: 1, createdAt: -1 });

@@ -1,16 +1,10 @@
+@layer variant {
 :root {
-    --bg: #f5f2ec;
-    --bg2: #ede9e0;
-    --ink: #1a1612;
-    --ink2: #3d3630;
-    --ink3: #7a7068;
-    --accent: #c8410f;
-    --accent2: #1a6b4a;
-    --accent3: #2563a8;
-    --border: rgba(26,22,18,0.1);
-    --border2: rgba(26,22,18,0.06);
-    --card: #fff;
-    --tag-bg: rgba(26,22,18,0.06);
+  --ink: var(--text);
+  --ink2: var(--text-sub);
+  --ink3: var(--text-muted);
+  --muted: var(--text-muted);
+  --cyan: var(--accent);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -338,8 +332,8 @@ nav {
     justify-content: center;
     font-size: 7rem;
     position: relative;
-    background-position: left !important;
-    background-size: cover !important;
+    background-position: left;
+    background-size: cover;
 }
 
 .featured-tag {
@@ -794,7 +788,7 @@ nav {
 }
 
 .author-role { font-size: 0.74rem; color: var(--ink3); }
-.author-count { margin-left: auto; font-size: 0.74rem; color: var(--ink3); font-weight: 500; }
+.author-count { margin-left: auto; font-size: 0.74rem; color: var(--ink3); font-weight: 500; white-space: nowrap; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
 /*pagination*/
 .pagination {
@@ -886,3 +880,4 @@ footer {
     transition: opacity 0.5s, transform 0.5s;
 }
 .reveal.visible { opacity: 1; transform: translateY(0); }
+}

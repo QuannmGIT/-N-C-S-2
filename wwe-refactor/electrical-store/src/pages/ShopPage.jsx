@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
+import Footer from "../components/Footer.jsx";
 import Tabs from "../components/Tabs.jsx";
 import ProductCard from "../components/ProductCard.jsx";
 import CartDrawer from "../components/CartDrawer.jsx";
@@ -8,11 +9,11 @@ import { usePageStylesheets } from "../lib/usePageStyles.js";
 import { useApi } from "../lib/useApi.js";
 import { useToast } from "../lib/toast.jsx";
 import { useCart, addToCart } from "../lib/cart.js";
+import { useTranslation } from "../lib/i18n.jsx";
+import { rankProductsByQuery } from "../lib/fuzzySearch.js";
 
-// Shop state lives in the URL (?category=&q=&sort=&page=) so filters survive
-// reloads and can be entered directly (Home's search bar jumps to
-// /shop?q=...). Only non-default values are written to the URL.
 const SORTS = ["default", "price-asc", "price-desc", "name"];
+const PAGE_SIZE = 12;
 
 function paramsToUrl({ category, q, sort, page }) {
   const sp = new URLSearchParams();
@@ -29,6 +30,7 @@ export default function ShopPage() {
     "/styles/variant/style.css",
     "/styles/shop-page.css",
   ]);
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const category = searchParams.get("category") ?? "all";
@@ -40,25 +42,18 @@ export default function ShopPage() {
 
   const [query, setQuery] = useState(q);
   const [prevQ, setPrevQ] = useState(q);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(() => searchParams.get("cart") === "open");
   const cart = useCart();
   const toast = useToast();
 
-  const products = useApi("/api/products", {
-    category: category !== "all" ? category : undefined,
-    q: q || undefined,
-    sort,
-    page,
-    limit: 12,
-  });
+  // Tải toàn bộ danh mục sản phẩm để lọc & xếp hạng tìm kiếm gần đúng tức thì
+  const products = useApi("/api/products", { limit: 48 });
   const cats = useApi("/api/categories");
 
   useEffect(() => {
     document.title = "VoltCore – Shop";
   }, []);
 
-  // Keep the search input in sync when the URL changes (navigation,
-  // back/forward) — render-phase adjustment, no effect needed.
   if (q !== prevQ) {
     setPrevQ(q);
     setQuery(q);
@@ -68,32 +63,54 @@ export default function ShopPage() {
     setSearchParams(paramsToUrl(next), opts);
   };
 
-  // (all hooks run before this early return — rules of hooks)
   if (!ready) return null;
 
   const tabList = [
-    { key: "all", label: "All" },
+    { key: "all", label: t("common.all") },
     ...(cats.data ?? []).map((c) => ({ key: c.key, label: c.name })),
   ];
 
-  const items = products.data?.items ?? [];
-  const total = products.data?.total ?? 0;
-  const pages = products.data?.pages ?? 1;
+  // 1. Lọc theo danh mục
+  const rawItems = products.data?.items ?? [];
+  const categoryFiltered =
+    category === "all"
+      ? rawItems
+      : rawItems.filter((p) => p.category === category);
+
+  // 2. Tìm kiếm gần đúng: sản phẩm khớp tên đúng nhất ở đầu, gần đúng ở sau
+  const trimmedQ = query.trim();
+  let processed = trimmedQ
+    ? rankProductsByQuery(categoryFiltered, trimmedQ)
+    : [...categoryFiltered];
+
+  // 3. Nếu người dùng chủ động chọn kiểu sắp xếp khác mặc định thì áp dụng
+  if (sort === "price-asc") {
+    processed = [...processed].sort((a, b) => a.price - b.price);
+  } else if (sort === "price-desc") {
+    processed = [...processed].sort((a, b) => b.price - a.price);
+  } else if (sort === "name") {
+    processed = [...processed].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  // 4. Phân trang
+  const total = processed.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.min(page, pages);
+  const items = processed.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const handleAdd = (product, btn) => {
     addToCart(product);
     toast(`Added: ${product.name}`);
-    // original pulse animation
-    btn.classList.remove("pulse");
-    void btn.offsetWidth;
-    btn.classList.add("pulse");
+    btn?.classList.remove("pulse");
+    void btn?.offsetWidth;
+    btn?.classList.add("pulse");
   };
 
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
 
   const goPage = (n) => {
-    if (n < 1 || n > pages || n === page) return;
-    navigateTo({ category, q, sort, page: n });
+    if (n < 1 || n > pages || n === safePage) return;
+    navigateTo({ category, q: query, sort, page: n });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -105,27 +122,25 @@ export default function ShopPage() {
         links={[
           { label: "Home", to: "/" },
           { label: "Shop", to: "/shop", active: true },
-          { label: "Projects", to: "/projects" },
           { label: "Blog", to: "/blog" },
+          { label: "Contact", to: "/contact" },
         ]}
         right={
           <button className="cart-btn" onClick={() => setCartOpen(true)}>
             <img src="/assets/icons/cart.svg" alt="" className="cart-icon" />{" "}
-            Cart <span className="cart-badge">{cartCount}</span>
+            {t("nav.cart")} <span className="cart-badge">{cartCount}</span>
           </button>
         }
       />
 
+      <main>
       {/* SHOP HERO */}
       <div className="shop-hero">
-        <span className="section-label">VoltCore Store</span>
+        <span className="section-label">{t("shop.storeLabel")}</span>
         <h1>
-          All <span>Products</span>
+          {t("shop.title1")} <span>{t("shop.title2")}</span>
         </h1>
-        <p>
-          Browse our full catalogue of electronic components, modules, and
-          tools.
-        </p>
+        <p>{t("shop.desc")}</p>
       </div>
 
       {/* MAIN SHOP BODY */}
@@ -134,41 +149,67 @@ export default function ShopPage() {
           active={category}
           categories={tabList}
           onChange={(key) =>
-            navigateTo({ category: key, q, sort: "default", page: 1 })
+            navigateTo({ category: key, q: query, sort: "default", page: 1 })
           }
         />
 
         {/* TOOLBAR */}
         <div className="shop-toolbar">
-          <input
-            className="shop-search"
-            type="text"
-            placeholder="Search products..."
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              // replace:true — typing shouldn't push a history entry per key
-              navigateTo(
-                { category, q: e.target.value, sort: "default", page: 1 },
-                { replace: true },
-              );
-            }}
-          />
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ position: "relative", display: "inline-flex", alignItems: "center", maxWidth: "100%" }}>
+            <input
+              className="shop-search"
+              type="text"
+              placeholder={t("shop.searchPlaceholder")}
+              value={query}
+              style={{ paddingRight: query ? "34px" : "18px" }}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                navigateTo(
+                  { category, q: e.target.value, sort: "default", page: 1 },
+                  { replace: true }
+                );
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label={t("common.close")}
+                onClick={() => {
+                  setQuery("");
+                  navigateTo({ category, q: "", sort, page: 1 }, { replace: true });
+                }}
+                style={{
+                  position: "absolute",
+                  right: "10px",
+                  background: "transparent",
+                  border: "none",
+                  color: "var(--text-muted)",
+                  cursor: "pointer",
+                  fontSize: "0.85rem",
+                  padding: "4px",
+                  lineHeight: 1,
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
             <select
               className="sort-select"
               value={sort}
               onChange={(e) =>
-                navigateTo({ category, q, sort: e.target.value, page: 1 })
+                navigateTo({ category, q: query, sort: e.target.value, page: 1 })
               }
             >
-              <option value="default">Sort: Featured</option>
-              <option value="price-asc">Price: Low → High</option>
-              <option value="price-desc">Price: High → Low</option>
-              <option value="name">Name A–Z</option>
+              <option value="default">{t("shop.sortFeatured")}</option>
+              <option value="price-asc">{t("shop.sortPriceAsc")}</option>
+              <option value="price-desc">{t("shop.sortPriceDesc")}</option>
+              <option value="name">{t("shop.sortName")}</option>
             </select>
             <div className="shop-count">
-              Showing <span>{total}</span> products
+              {t("shop.showingProducts", { count: total })}
             </div>
           </div>
         </div>
@@ -188,7 +229,7 @@ export default function ShopPage() {
               style={{ padding: "8px 20px" }}
               onClick={products.retry}
             >
-              Retry
+              {t("common.retry")}
             </button>
           </div>
         ) : (
@@ -213,7 +254,7 @@ export default function ShopPage() {
                   fontSize: "0.95rem",
                 }}
               >
-                Loading products…
+                {t("common.loading")}
               </div>
             ) : (
               <div
@@ -225,7 +266,7 @@ export default function ShopPage() {
                   fontSize: "0.95rem",
                 }}
               >
-                No products found for "<strong>{q}</strong>"
+                {t("shop.noProducts")}
               </div>
             )}
           </div>
@@ -242,15 +283,16 @@ export default function ShopPage() {
             }}
           >
             <button
-              onClick={() => goPage(page - 1)}
-              disabled={page <= 1}
+              onClick={() => goPage(safePage - 1)}
+              disabled={safePage <= 1}
               style={{
                 padding: "9px 16px",
                 borderRadius: 10,
-                border: "1px solid var(--border, #e5e5e5)",
+                border: "1px solid var(--border)",
                 background: "transparent",
-                cursor: page <= 1 ? "not-allowed" : "pointer",
-                opacity: page <= 1 ? 0.4 : 1,
+                color: "var(--text)",
+                cursor: safePage <= 1 ? "not-allowed" : "pointer",
+                opacity: safePage <= 1 ? 0.4 : 1,
                 fontFamily: "'JetBrains Mono',monospace",
                 fontSize: "0.85rem",
               }}
@@ -265,10 +307,12 @@ export default function ShopPage() {
                   width: 38,
                   padding: "9px 0",
                   borderRadius: 10,
-                  border: "1px solid var(--border, #e5e5e5)",
+                  border: "1px solid var(--border)",
                   background:
-                    n === page ? "var(--accent, #ff6b35)" : "transparent",
-                  color: n === page ? "#fff" : "inherit",
+                    n === safePage ? "var(--accent)" : "transparent",
+                  color:
+                    n === safePage ? "var(--accent-contrast)" : "var(--text)",
+                  fontWeight: n === safePage ? 800 : 500,
                   cursor: "pointer",
                   fontFamily: "'JetBrains Mono',monospace",
                   fontSize: "0.85rem",
@@ -278,15 +322,16 @@ export default function ShopPage() {
               </button>
             ))}
             <button
-              onClick={() => goPage(page + 1)}
-              disabled={page >= pages}
+              onClick={() => goPage(safePage + 1)}
+              disabled={safePage >= pages}
               style={{
                 padding: "9px 16px",
                 borderRadius: 10,
-                border: "1px solid var(--border, #e5e5e5)",
+                border: "1px solid var(--border)",
                 background: "transparent",
-                cursor: page >= pages ? "not-allowed" : "pointer",
-                opacity: page >= pages ? 0.4 : 1,
+                color: "var(--text)",
+                cursor: safePage >= pages ? "not-allowed" : "pointer",
+                opacity: safePage >= pages ? 0.4 : 1,
                 fontFamily: "'JetBrains Mono',monospace",
                 fontSize: "0.85rem",
               }}
@@ -296,6 +341,9 @@ export default function ShopPage() {
           </div>
         ) : null}
       </div>
+      </main>
+
+      <Footer />
 
       <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
     </>

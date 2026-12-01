@@ -1,0 +1,48 @@
+/* Hiển thị sơ đồ khối mạch điện (schematic) & liên kết BOM linh kiện trong chi tiết bài viết Blog */
+
+.post-content a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: opacity 0.16s ease;
+}
+
+.post-content a:hover {
+  opacity: 0.82;
+}
+
+.post-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  margin: 22px auto;
+}
+
+.post-content figure,
+.post-content .vc-post-schematic {
+  margin: 28px 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: var(--shadow-card, 0 8px 24px rgba(0, 0, 0, 0.06));
+}
+
+.post-content figure img,
+.post-content .vc-post-schematic img {
+  width: 100%;
+  margin: 0;
+  border-radius: 10px;
+  border: none;
+}
+
+.post-content figcaption {
+  margin-top: 10px;
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.76rem;
+  color: var(--ink3);
+}

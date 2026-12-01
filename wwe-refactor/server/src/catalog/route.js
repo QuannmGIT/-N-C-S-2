@@ -6,10 +6,31 @@ import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import Article from "../models/Article.js";
 import { ApiError } from "../handler/error.js";
-import { loadBinaryImage } from "../database/seed-mongo.js";
-import { PRODUCTS, ARTICLES } from "../database/seed.js";
+import {
+  extractBuffer,
+  loadOptimizedBinaryImage,
+  optimizeImageBuffer,
+  optimizeInlineHtmlImages,
+  serveCachedImage,
+  invalidateArticleImage,
+} from "../lib/imageOptimizer.js";
+import { CATEGORIES, PRODUCTS, ARTICLES } from "../database/seed.js";
+import { rankProductsByQuery, rankArticlesByQuery } from "../lib/fuzzySearch.js";
+import { sanitizeArticleHtml } from "../lib/sanitizeHtml.js";
+import { requireVerifiedAccount, acquireAccountPostSlot } from "../lib/postGuard.js";
 
 const catalogRouter = Router();
+
+const PUBLIC_ROOT = path.resolve(import.meta.dirname, "../../../electrical-store/public");
+const DIST_ROOT = path.resolve(import.meta.dirname, "../../../electrical-store/dist");
+
+function resolveSafeAssetPath(rootDir, relativeCleanPath) {
+  const resolved = path.resolve(rootDir, relativeCleanPath);
+  if (resolved !== rootDir && !resolved.startsWith(rootDir + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
 
 function toBuffer(data) {
   if (!data) return null;
@@ -64,80 +85,77 @@ catalogRouter.get("/categories", async (req, res, next) => {
   }
 });
 
-// GET /api/products/:slug/image - Phục vụ trực tiếp ảnh nhị phân được lưu trong MongoDB
+// GET /api/products/:slug/image - Phục vụ ảnh WebP qua bộ nhớ đệm LRU + ETag + hỗ trợ ?w=...
 catalogRouter.get("/products/:slug/image", async (req, res, next) => {
   try {
     const { slug } = req.params;
-    let prod = null;
-
-    try {
-      if (mongoose.connection.readyState === 1) {
-        const query = mongoose.Types.ObjectId.isValid(slug)
-          ? { $or: [{ slug }, { _id: slug }] }
-          : { slug };
-        prod = await Product.findOne(query).select("imageData img").lean();
-      }
-    } catch {
-      // Tiếp tục xuống cơ chế fallback nếu chưa kết nối được DB
-    }
-
-    // 1. Phục vụ dữ liệu nhị phân nguyên bản từ MongoDB (BinData)
-    if (prod?.imageData?.data) {
-      const buf = toBuffer(prod.imageData.data);
-      if (buf && buf.length > 0) {
-        res.set("Content-Type", prod.imageData.contentType || "image/png");
-        res.set("Content-Length", buf.length);
-        res.set("Cache-Control", "public, max-age=86400");
-        return res.end(buf);
-      }
-    }
-
-    // 2. Phục vụ ảnh Base64 nếu có
-    if (prod?.img && prod.img.startsWith("data:")) {
-      const match = prod.img.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
-      if (match) {
-        const buf = Buffer.from(match[2], "base64");
-        res.set("Content-Type", match[1]);
-        res.set("Content-Length", buf.length);
-        res.set("Cache-Control", "public, max-age=86400");
-        return res.end(buf);
-      }
-    }
-
-    // 3. Fallback đọc file ảnh vật lý từ đĩa nếu MongoDB chưa sẵn sàng
-    const seedProd = PRODUCTS.find((p) => p.slug === slug);
-    const candidatePaths = [
-      prod?.img && !prod.img.includes("/image") ? prod.img : null,
-      seedProd?.img,
-      `/assets/products/${slug}.png`,
-      `/assets/products/${slug}.jpg`,
-    ].filter(Boolean);
-
-    for (const relPath of candidatePaths) {
-      const clean = relPath.replace(/^\/+/, "");
-      const possibleFilePaths = [
-        path.resolve(import.meta.dirname, "../../../electrical-store/public", clean),
-        path.resolve(import.meta.dirname, "../../../electrical-store/dist", clean),
-      ];
-      for (const fullPath of possibleFilePaths) {
-        if (fs.existsSync(fullPath)) {
-          const fileBuf = fs.readFileSync(fullPath);
-          const ext = path.extname(fullPath).toLowerCase();
-          const contentType =
-            ext === ".jpg" || ext === ".jpeg"
-              ? "image/jpeg"
-              : ext === ".webp"
-              ? "image/webp"
-              : "image/png";
-          res.set("Content-Type", contentType);
-          res.set("Content-Length", fileBuf.length);
-          res.set("Cache-Control", "public, max-age=86400");
-          return res.end(fileBuf);
+    await serveCachedImage(req, res, {
+      cacheNamespace: "prod",
+      slug,
+      width: req.query.w,
+      loader: async () => {
+        let prod = null;
+        try {
+          if (mongoose.connection.readyState === 1) {
+            const query = mongoose.Types.ObjectId.isValid(slug)
+              ? { $or: [{ slug }, { _id: slug }] }
+              : { slug };
+            prod = await Product.findOne(query).select("imageData img").lean();
+          }
+        } catch {
+          // Tiếp tục xuống cơ chế fallback nếu chưa kết nối được DB
         }
-      }
-    }
 
-    res.status(404).send("Image not found");
+        // 1. Dữ liệu nhị phân từ MongoDB (BinData)
+        if (prod?.imageData?.data) {
+          const buf = extractBuffer(prod.imageData.data);
+          if (buf && buf.length > 0) {
+            const ct = prod.imageData.contentType || "image/webp";
+            if (ct !== "image/webp" && ct !== "image/svg+xml") {
+              return optimizeImageBuffer(buf, ct, "product");
+            }
+            return { data: buf, contentType: ct };
+          }
+        }
+
+        // 2. Ảnh Base64 nếu có
+        if (prod?.img && prod.img.startsWith("data:")) {
+          return loadOptimizedBinaryImage(prod.img, "product");
+        }
+
+        // 3. Fallback đọc file ảnh vật lý từ đĩa và nén WebP vào cache
+        const seedProd = PRODUCTS.find((p) => p.slug === slug);
+        const candidatePaths = [
+          prod?.img && !prod.img.includes("/image") ? prod.img : null,
+          seedProd?.img,
+          `/assets/products/${slug}.png`,
+          `/assets/products/${slug}.jpg`,
+        ].filter(Boolean);
+
+        for (const relPath of candidatePaths) {
+          const clean = relPath.replace(/^\/+/, "").split("?")[0];
+          const possibleFilePaths = [
+            resolveSafeAssetPath(PUBLIC_ROOT, clean),
+            resolveSafeAssetPath(DIST_ROOT, clean),
+          ].filter(Boolean);
+          for (const fullPath of possibleFilePaths) {
+            if (fs.existsSync(fullPath)) {
+              const fileBuf = fs.readFileSync(fullPath);
+              const ext = path.extname(fullPath).toLowerCase();
+              const contentType =
+                ext === ".jpg" || ext === ".jpeg"
+                  ? "image/jpeg"
+                  : ext === ".webp"
+                  ? "image/webp"
+                  : "image/png";
+              return optimizeImageBuffer(fileBuf, contentType, "product");
+            }
+          }
+        }
+
+        return null;
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -156,8 +174,7 @@ catalogRouter.get("/products", async (req, res, next) => {
         filtered = filtered.filter((p) => p.category === category);
       }
       if (q && q.trim()) {
-        const regex = new RegExp(q.trim(), "i");
-        filtered = filtered.filter((p) => regex.test(p.name) || regex.test(p.brand) || regex.test(p.specs));
+        filtered = rankProductsByQuery(filtered, q);
       }
       if (sort === "price-asc") filtered.sort((a, b) => a.price - b.price);
       else if (sort === "price-desc") filtered.sort((a, b) => b.price - a.price);
@@ -189,10 +206,39 @@ catalogRouter.get("/products", async (req, res, next) => {
     if (category && category !== "all") {
       filter.categoryKey = category;
     }
+
     if (q && q.trim()) {
-      const escaped = q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const regex = new RegExp(escaped, "i");
-      filter.$or = [{ name: regex }, { brand: regex }, { specs: regex }];
+      const allRows = await Product.find(filter)
+        .select("-imageData.data")
+        .sort({ _id: 1 })
+        .lean();
+
+      let ranked = rankProductsByQuery(allRows, q);
+      if (sort === "price-asc") ranked = [...ranked].sort((a, b) => a.price - b.price);
+      else if (sort === "price-desc") ranked = [...ranked].sort((a, b) => b.price - a.price);
+      else if (sort === "name") ranked = [...ranked].sort((a, b) => a.name.localeCompare(b.name));
+
+      const total = ranked.length;
+      const items = ranked.slice((page - 1) * limit, page * limit).map((r) => ({
+        slug: r.slug,
+        name: r.name,
+        category: r.categoryKey,
+        brand: r.brand,
+        specs: r.specs,
+        img: r.img && r.img.startsWith("/api/products/") ? r.img : `/api/products/${r.slug}/image`,
+        price: r.price,
+        oldPrice: r.oldPrice ?? null,
+        badge: r.badge ?? null,
+        stock: r.stock,
+      }));
+
+      return res.json({
+        items,
+        total,
+        page,
+        limit,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      });
     }
 
     let sortOption = { _id: 1 };
@@ -214,7 +260,7 @@ catalogRouter.get("/products", async (req, res, next) => {
       category: r.categoryKey,
       brand: r.brand,
       specs: r.specs,
-      img: `/api/products/${r.slug}/image`,
+      img: r.img && r.img.startsWith("/api/products/") ? r.img : `/api/products/${r.slug}/image`,
       price: r.price,
       oldPrice: r.oldPrice ?? null,
       badge: r.badge ?? null,
@@ -306,81 +352,78 @@ const ARTICLE_STATIC_MAP = {
   "chatgpt-robot-arm": "assets/posts/chatgpt+esp32.png",
 };
 
-// GET /api/articles/:slug/image - Phục vụ trực tiếp ảnh nhị phân được lưu trong MongoDB
+// GET /api/articles/:slug/image - Phục vụ ảnh bài viết WebP qua bộ nhớ đệm LRU + ETag + hỗ trợ ?w=...
 catalogRouter.get("/articles/:slug/image", async (req, res, next) => {
   try {
     const { slug } = req.params;
-    let art = null;
-
-    try {
-      if (mongoose.connection.readyState === 1) {
-        const query = mongoose.Types.ObjectId.isValid(slug)
-          ? { $or: [{ slug }, { _id: slug }] }
-          : { slug };
-        art = await Article.findOne(query).select("imageData img").lean();
-      }
-    } catch {
-      // Tiếp tục xuống cơ chế fallback nếu chưa kết nối được DB
-    }
-
-    // 1. Phục vụ dữ liệu nhị phân từ MongoDB (BinData)
-    if (art?.imageData?.data) {
-      const buf = toBuffer(art.imageData.data);
-      if (buf && buf.length > 0) {
-        res.set("Content-Type", art.imageData.contentType || "image/png");
-        res.set("Content-Length", buf.length);
-        res.set("Cache-Control", "public, max-age=86400");
-        return res.end(buf);
-      }
-    }
-
-    // 2. Phục vụ ảnh Base64 nếu có
-    if (art?.img && art.img.startsWith("data:")) {
-      const match = art.img.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
-      if (match) {
-        const buf = Buffer.from(match[2], "base64");
-        res.set("Content-Type", match[1]);
-        res.set("Content-Length", buf.length);
-        res.set("Cache-Control", "public, max-age=86400");
-        return res.end(buf);
-      }
-    }
-
-    // 3. Fallback đọc file ảnh bài viết từ đĩa nếu MongoDB chưa sẵn sàng hoặc rỗng
-    const seedArt = ARTICLES.find((a) => a.slug === slug);
-    const candidatePaths = [
-      art?.img && !art.img.includes("/image") ? art.img : null,
-      seedArt?.img,
-      ARTICLE_STATIC_MAP[slug],
-      `/assets/posts/${slug}.png`,
-      `/assets/posts/${slug}.jpg`,
-    ].filter(Boolean);
-
-    for (const relPath of candidatePaths) {
-      const clean = relPath.replace(/^\/+/, "");
-      const possibleFilePaths = [
-        path.resolve(import.meta.dirname, "../../../electrical-store/public", clean),
-        path.resolve(import.meta.dirname, "../../../electrical-store/dist", clean),
-      ];
-      for (const fullPath of possibleFilePaths) {
-        if (fs.existsSync(fullPath)) {
-          const fileBuf = fs.readFileSync(fullPath);
-          const ext = path.extname(fullPath).toLowerCase();
-          const contentType =
-            ext === ".jpg" || ext === ".jpeg"
-              ? "image/jpeg"
-              : ext === ".webp"
-              ? "image/webp"
-              : "image/png";
-          res.set("Content-Type", contentType);
-          res.set("Content-Length", fileBuf.length);
-          res.set("Cache-Control", "public, max-age=86400");
-          return res.end(fileBuf);
+    await serveCachedImage(req, res, {
+      cacheNamespace: "art",
+      slug,
+      width: req.query.w,
+      loader: async () => {
+        let art = null;
+        try {
+          if (mongoose.connection.readyState === 1) {
+            const query = mongoose.Types.ObjectId.isValid(slug)
+              ? { $or: [{ slug }, { _id: slug }] }
+              : { slug };
+            art = await Article.findOne(query).select("imageData img").lean();
+          }
+        } catch {
+          // Tiếp tục xuống cơ chế fallback nếu chưa kết nối được DB
         }
-      }
-    }
 
-    res.status(404).send("Image not found");
+        // 1. Dữ liệu nhị phân từ MongoDB (BinData)
+        if (art?.imageData?.data) {
+          const buf = extractBuffer(art.imageData.data);
+          if (buf && buf.length > 0) {
+            const ct = art.imageData.contentType || "image/webp";
+            if (ct !== "image/webp" && ct !== "image/svg+xml") {
+              return optimizeImageBuffer(buf, ct, "article");
+            }
+            return { data: buf, contentType: ct };
+          }
+        }
+
+        // 2. Ảnh Base64 nếu có
+        if (art?.img && art.img.startsWith("data:")) {
+          return loadOptimizedBinaryImage(art.img, "article");
+        }
+
+        // 3. Fallback đọc file ảnh bài viết từ đĩa và nén WebP vào cache
+        const seedArt = ARTICLES.find((a) => a.slug === slug);
+        const candidatePaths = [
+          art?.img && !art.img.includes("/image") ? art.img : null,
+          seedArt?.img,
+          ARTICLE_STATIC_MAP[slug],
+          `/assets/posts/${slug}.png`,
+          `/assets/posts/${slug}.jpg`,
+        ].filter(Boolean);
+
+        for (const relPath of candidatePaths) {
+          const clean = relPath.replace(/^\/+/, "").split("?")[0];
+          const possibleFilePaths = [
+            resolveSafeAssetPath(PUBLIC_ROOT, clean),
+            resolveSafeAssetPath(DIST_ROOT, clean),
+          ].filter(Boolean);
+          for (const fullPath of possibleFilePaths) {
+            if (fs.existsSync(fullPath)) {
+              const fileBuf = fs.readFileSync(fullPath);
+              const ext = path.extname(fullPath).toLowerCase();
+              const contentType =
+                ext === ".jpg" || ext === ".jpeg"
+                  ? "image/jpeg"
+                  : ext === ".webp"
+                  ? "image/webp"
+                  : "image/png";
+              return optimizeImageBuffer(fileBuf, contentType, "article");
+            }
+          }
+        }
+
+        return null;
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -390,7 +433,7 @@ catalogRouter.get("/articles/:slug/image", async (req, res, next) => {
 catalogRouter.get("/articles", async (req, res, next) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.min(48, Math.max(1, parseInt(req.query.limit) || 10));
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
     const { category, q, sort } = req.query;
 
     if (mongoose.connection.readyState !== 1) {
@@ -399,12 +442,14 @@ catalogRouter.get("/articles", async (req, res, next) => {
         filtered = filtered.filter((a) => a.category === category);
       }
       if (q && q.trim()) {
-        const regex = new RegExp(q.trim(), "i");
-        filtered = filtered.filter((a) => regex.test(a.title) || regex.test(a.excerpt));
+        filtered = rankArticlesByQuery(filtered, q);
+      } else if (sort === "oldest") {
+        filtered.reverse();
+      } else if (sort === "popular") {
+        filtered.sort((a, b) => (b.reads || 0) - (a.reads || 0));
+      } else if (sort === "shortest") {
+        filtered.sort((a, b) => (a.minutes || 5) - (b.minutes || 5));
       }
-      if (sort === "oldest") filtered.reverse();
-      else if (sort === "popular") filtered.sort((a, b) => (b.reads || 0) - (a.reads || 0));
-      else if (sort === "shortest") filtered.sort((a, b) => (a.minutes || 5) - (b.minutes || 5));
 
       const total = filtered.length;
       const items = filtered.slice((page - 1) * limit, page * limit).map((a) => ({
@@ -434,20 +479,58 @@ catalogRouter.get("/articles", async (req, res, next) => {
       });
     }
 
-    const filter = { isDeleted: { $ne: true } };
+    const filter = {
+      isDeleted: { $ne: true },
+      approvalStatus: { $nin: ["pending", "rejected"] },
+    };
     if (category && category !== "All") {
       filter.category = category;
     }
+
     if (q && q.trim()) {
-      const escaped = q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const regex = new RegExp(escaped, "i");
-      filter.$or = [{ title: regex }, { excerpt: regex }];
+      const allRows = await Article.find(filter)
+        .select("-imageData.data")
+        .sort({ featured: -1, _id: 1 })
+        .lean();
+
+      let ranked = rankArticlesByQuery(allRows, q);
+      if (sort === "oldest") ranked = [...ranked].reverse();
+      else if (sort === "popular") ranked = [...ranked].sort((a, b) => (b.reads || 0) - (a.reads || 0));
+      else if (sort === "shortest") ranked = [...ranked].sort((a, b) => (a.minutes || 5) - (b.minutes || 5));
+
+      const total = ranked.length;
+      const items = ranked.slice((page - 1) * limit, page * limit).map((r) => ({
+        slug: r.slug,
+        title: r.title,
+        category: r.category,
+        catLabel: r.catLabel ?? r.category,
+        catColor: r.catColor,
+        author: r.authorName,
+        avatar: r.avatar,
+        published: r.published,
+        minutes: r.minutes,
+        reads: r.reads,
+        img: (r.img && !r.img.includes("null")) || ARTICLE_STATIC_MAP[r.slug] ? `/api/articles/${r.slug}/image` : null,
+        emoji: r.emoji,
+        gradient: r.gradient,
+        excerpt: r.excerpt,
+        tags: r.tags ?? [],
+        featured: r.featured,
+      }));
+
+      return res.json({
+        items,
+        total,
+        page,
+        limit,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      });
     }
 
-    let sortOption = { featured: -1, _id: 1 };
-    if (sort === "oldest") sortOption = { _id: -1 };
-    else if (sort === "popular") sortOption = { reads: -1, _id: 1 };
-    else if (sort === "shortest") sortOption = { minutes: 1, _id: 1 };
+    let sortOption = { featured: -1, _id: -1 };
+    if (sort === "oldest") sortOption = { _id: 1 };
+    else if (sort === "popular") sortOption = { reads: -1, _id: -1 };
+    else if (sort === "shortest") sortOption = { minutes: 1, _id: -1 };
 
     const total = await Article.countDocuments(filter);
     const rows = await Article.find(filter)
@@ -485,7 +568,7 @@ catalogRouter.get("/articles", async (req, res, next) => {
     });
   } catch (err) {
     const page = Math.max(1, parseInt(req.query?.page) || 1);
-    const limit = Math.min(48, Math.max(1, parseInt(req.query?.limit) || 10));
+    const limit = Math.min(100, Math.max(1, parseInt(req.query?.limit) || 10));
     const items = ARTICLES.slice((page - 1) * limit, page * limit).map((a) => ({
       slug: a.slug,
       title: a.title,
@@ -511,6 +594,73 @@ catalogRouter.get("/articles", async (req, res, next) => {
       limit,
       pages: Math.max(1, Math.ceil(ARTICLES.length / limit)),
     });
+  }
+});
+
+function buildTopAuthorsFromSeed(limit) {
+  const map = new Map();
+  for (const a of ARTICLES) {
+    const name = String(a.author || "").trim();
+    if (!name) continue;
+    const prev = map.get(name) || {
+      name,
+      count: 0,
+      totalReads: 0,
+      avatar: a.avatar || "/assets/icons/userlogo.svg",
+    };
+    prev.count += 1;
+    prev.totalReads += Number(a.reads || 0);
+    map.set(name, prev);
+  }
+  return [...map.values()]
+    .sort((a, b) => b.count - a.count || b.totalReads - a.totalReads || a.name.localeCompare(b.name))
+    .slice(0, limit);
+}
+
+// GET /api/articles/authors - Top tác giả đăng nhiều bài nhất theo số liệu thực tế trong MongoDB
+catalogRouter.get("/articles/authors", async (req, res) => {
+  const limit = Math.min(12, Math.max(1, parseInt(req.query.limit) || 3));
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ items: buildTopAuthorsFromSeed(limit) });
+    }
+
+    const rows = await Article.aggregate([
+      {
+        $match: {
+          isDeleted: { $ne: true },
+          approvalStatus: { $nin: ["pending", "rejected"] },
+          authorName: { $exists: true, $nin: [null, ""] },
+        },
+      },
+      {
+        $group: {
+          _id: { $trim: { input: "$authorName" } },
+          count: { $sum: 1 },
+          totalReads: { $sum: { $ifNull: ["$reads", 0] } },
+          avatars: { $push: "$avatar" },
+        },
+      },
+      { $match: { _id: { $ne: "" } } },
+      { $sort: { count: -1, totalReads: -1, _id: 1 } },
+      { $limit: limit },
+    ]);
+
+    const items = rows.map((r) => {
+      const customAvatar = (r.avatars || []).find(
+        (av) => av && av !== "/assets/icons/userlogo.svg"
+      );
+      return {
+        name: r._id,
+        count: r.count,
+        totalReads: r.totalReads || 0,
+        avatar: customAvatar || "/assets/icons/userlogo.svg",
+      };
+    });
+
+    res.json({ items });
+  } catch {
+    res.json({ items: buildTopAuthorsFromSeed(limit) });
   }
 });
 
@@ -542,14 +692,27 @@ catalogRouter.get("/articles/:slug", async (req, res, next) => {
       });
     }
 
-    const r = await Article.findOneAndUpdate(
-      { slug: req.params.slug, isDeleted: { $ne: true } },
-      { $inc: { reads: 1 } },
-      { new: true }
-    )
+    const r = await Article.findOne({
+      slug: req.params.slug,
+      isDeleted: { $ne: true },
+    })
       .select("-imageData.data")
       .lean();
     if (!r) return next(ApiError.notFound("Article not found"));
+
+    const isUnapproved = r.approvalStatus === "pending" || r.approvalStatus === "rejected";
+    if (isUnapproved) {
+      const isAdmin = req.session?.role === "admin";
+      const isAuthor =
+        (r.authorId && req.session?.userId && r.authorId.toString() === req.session.userId) ||
+        (r.authorName && req.session?.username && r.authorName === req.session.username);
+      if (!isAdmin && !isAuthor) {
+        return next(ApiError.notFound("Bài viết đang chờ xét duyệt hoặc không tồn tại"));
+      }
+    } else {
+      await Article.updateOne({ _id: r._id }, { $inc: { reads: 1 } });
+      r.reads = (r.reads || 0) + 1;
+    }
 
     res.json({
       slug: r.slug,
@@ -605,17 +768,15 @@ function extractTocFromHtml(html) {
   return matches.map((m) => m[1].replace(/<[^>]+>/g, "").trim()).filter(Boolean);
 }
 
-// POST /api/articles (Đăng bài viết mới của người dùng)
+// POST /api/articles (Đăng bài viết mới của người dùng — Bắt buộc có tài khoản & giới hạn 1 bài / 10 phút)
 catalogRouter.post("/articles", async (req, res, next) => {
+  let releaseSlot = null;
   try {
-    if (!req.session?.userId && !req.session?.username) {
-      return next(ApiError.unauthorized("Vui lòng đăng nhập tài khoản để đăng bài viết"));
-    }
+    const account = await requireVerifiedAccount(req);
 
     const {
       title,
       category,
-      authorName,
       minutes,
       excerpt,
       contentHtml,
@@ -626,18 +787,51 @@ catalogRouter.post("/articles", async (req, res, next) => {
     if (!title || !String(title).trim()) {
       return next(ApiError.badRequest("Vui lòng nhập tiêu đề bài viết"));
     }
+    if (String(title).trim().length > 180) {
+      return next(ApiError.badRequest("Tiêu đề bài viết tối đa 180 ký tự"));
+    }
     if (!category || !String(category).trim()) {
       return next(ApiError.badRequest("Vui lòng chọn chuyên mục bài viết"));
     }
+
+    const ALLOWED_BLOG_CATS = [
+      "Tutorials",
+      "Projects",
+      "Reviews",
+      "Technical",
+      "AI & IoT",
+      "Tips & Tricks",
+      "Hardware",
+      "News",
+    ];
+    const cleanCategory = ALLOWED_BLOG_CATS.includes(String(category).trim())
+      ? String(category).trim()
+      : "Tutorials";
+
+    const rawContent =
+      contentHtml && String(contentHtml).trim()
+        ? String(contentHtml).trim()
+        : `<p>${String(excerpt || title).trim()}</p>`;
+
+    const sanitizedHtml = await optimizeInlineHtmlImages(
+      sanitizeArticleHtml(rawContent)
+    );
+    if (!sanitizedHtml) {
+      return next(ApiError.badRequest("Nội dung bài viết không hợp lệ"));
+    }
+
+    // Kiểm tra và khóa giới hạn 1 bài viết / 10 phút trên mỗi tài khoản
+    releaseSlot = await acquireAccountPostSlot(account._id);
 
     const baseSlug = String(title)
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)+/g, "");
+      .replace(/(^-|-$)+/g, "")
+      .slice(0, 80);
 
-    const slug = `${baseSlug || "post"}-${Date.now().toString().slice(-4)}`;
+    const slug = `${baseSlug || "post"}-${Date.now().toString().slice(-5)}`;
 
     const now = new Date();
     const dateFormatted = now.toLocaleDateString("en-US", {
@@ -646,48 +840,67 @@ catalogRouter.post("/articles", async (req, res, next) => {
       year: "numeric",
     });
 
-    const parsedTags = Array.isArray(tags)
-      ? tags
-      : typeof tags === "string" && tags.trim()
-      ? tags.split(",").map((t) => t.trim()).filter(Boolean)
-      : [];
-
-    const finalContentHtml =
-      contentHtml && String(contentHtml).trim()
-        ? String(contentHtml).trim()
-        : `<p>${String(excerpt || title).trim()}</p>`;
+    const parsedTags = (
+      Array.isArray(tags)
+        ? tags
+        : typeof tags === "string" && tags.trim()
+        ? tags.split(",")
+        : []
+    )
+      .map((t) => String(t).trim().slice(0, 30))
+      .filter(Boolean)
+      .slice(0, 12);
 
     const calculatedMinutes =
       Number(minutes) > 0
-        ? Number(minutes)
-        : Math.max(2, Math.ceil(finalContentHtml.replace(/<[^>]+>/g, " ").trim().split(/\s+/).length / 160));
+        ? Math.min(120, Math.max(1, Math.round(Number(minutes))))
+        : Math.max(
+            2,
+            Math.ceil(
+              sanitizedHtml
+                .replace(/<[^>]+>/g, " ")
+                .trim()
+                .split(/\s+/).length / 160
+            )
+          );
 
-    const bin = loadBinaryImage(img);
+    const bin = await loadOptimizedBinaryImage(img, "article");
+    const safeExternalImg =
+      !bin &&
+      typeof img === "string" &&
+      (img.startsWith("https://") || img.startsWith("/assets/"))
+        ? img.trim().slice(0, 500)
+        : null;
 
     const article = await Article.create({
       slug,
-      title: String(title).trim(),
-      category: String(category).trim(),
-      catLabel: String(category).trim(),
-      authorName: authorName ? String(authorName).trim() : req.session.username || "Thành viên VoltCore",
-      authorId: req.session.userId || null,
-      avatar: req.session.avatar || "/assets/icons/userlogo.svg",
+      title: String(title).trim().slice(0, 180),
+      category: cleanCategory,
+      catLabel: cleanCategory,
+      authorName: account.username,
+      authorId: account._id,
+      avatar: account.avatar || "/assets/icons/userlogo.svg",
       published: dateFormatted,
       minutes: calculatedMinutes,
       reads: 0,
-      img: bin ? `/api/articles/${slug}/image` : (img && !img.startsWith("data:") ? img : null),
-      imageData: bin || { data: null, contentType: "image/png" },
+      img: bin ? `/api/articles/${slug}/image` : safeExternalImg,
+      imageData: bin || { data: null, contentType: "image/webp" },
       emoji: "🔌",
-      excerpt: excerpt ? String(excerpt).trim() : "",
-      contentHtml: finalContentHtml,
+      excerpt: excerpt ? String(excerpt).trim().slice(0, 500) : "",
+      contentHtml: sanitizedHtml,
       tags: parsedTags,
-      toc: extractTocFromHtml(finalContentHtml),
+      toc: extractTocFromHtml(sanitizedHtml),
       featured: false,
+      approvalStatus: "pending",
+      rejectionReason: "",
+      reviewedAt: null,
+      reviewedBy: "",
       isDeleted: false,
     });
 
     res.json({ success: true, article, slug: article.slug });
   } catch (err) {
+    if (releaseSlot) await releaseSlot();
     next(err);
   }
 });
@@ -695,14 +908,12 @@ catalogRouter.post("/articles", async (req, res, next) => {
 // GET /api/user/articles (Danh sách bài viết của người dùng hiện tại)
 catalogRouter.get("/user/articles", async (req, res, next) => {
   try {
-    if (!req.session?.userId && !req.session?.username) {
-      return next(ApiError.unauthorized("Vui lòng đăng nhập tài khoản"));
-    }
+    const account = await requireVerifiedAccount(req);
 
     const query = {
       $or: [
-        ...(req.session.userId ? [{ authorId: req.session.userId }] : []),
-        ...(req.session.username ? [{ authorName: req.session.username }] : []),
+        { authorId: account._id },
+        { authorId: null, authorName: account.username },
       ],
       isDeleted: { $ne: true },
     };
@@ -717,29 +928,30 @@ catalogRouter.get("/user/articles", async (req, res, next) => {
   }
 });
 
-// PUT /api/user/articles/:id (Cập nhật bài viết của người dùng)
+// PUT /api/user/articles/:id (Cập nhật bài viết của chính tài khoản người dùng)
 catalogRouter.put("/user/articles/:id", async (req, res, next) => {
   try {
-    if (!req.session?.userId && !req.session?.username) {
-      return next(ApiError.unauthorized("Vui lòng đăng nhập tài khoản"));
+    const account = await requireVerifiedAccount(req);
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return next(ApiError.notFound("Không tìm thấy bài viết"));
     }
 
     const article = await Article.findById(req.params.id);
-    if (!article) return next(ApiError.notFound("Không tìm thấy bài viết"));
+    if (!article || article.isDeleted) {
+      return next(ApiError.notFound("Không tìm thấy bài viết"));
+    }
 
-    const isAuthor =
-      (article.authorId && req.session.userId && article.authorId.toString() === req.session.userId) ||
-      article.authorName === req.session.username ||
-      req.session.role === "admin";
+    const isOwner = article.authorId
+      ? article.authorId.toString() === account._id.toString()
+      : article.authorName === account.username;
 
-    if (!isAuthor) {
+    if (!isOwner && account.role !== "admin") {
       return next(ApiError.forbidden("Bạn không có quyền chỉnh sửa bài viết này"));
     }
 
     const {
       title,
       category,
-      authorName,
       minutes,
       excerpt,
       contentHtml,
@@ -755,41 +967,64 @@ catalogRouter.put("/user/articles/:id", async (req, res, next) => {
     }
 
     const updateData = {
-      title: String(title).trim(),
+      title: String(title).trim().slice(0, 180),
       category: String(category).trim(),
       catLabel: String(category).trim(),
+      approvalStatus: "pending",
+      rejectionReason: "",
+      reviewedAt: null,
+      reviewedBy: "",
     };
-    if (authorName !== undefined) updateData.authorName = String(authorName).trim();
-    if (minutes !== undefined) updateData.minutes = Number(minutes) > 0 ? Number(minutes) : 5;
-    if (excerpt !== undefined) updateData.excerpt = String(excerpt).trim();
+    if (minutes !== undefined) {
+      updateData.minutes =
+        Number(minutes) > 0 ? Math.min(120, Math.round(Number(minutes))) : 5;
+    }
+    if (excerpt !== undefined) {
+      updateData.excerpt = String(excerpt).trim().slice(0, 500);
+    }
     if (contentHtml !== undefined) {
-      updateData.contentHtml = String(contentHtml).trim();
-      updateData.toc = extractTocFromHtml(updateData.contentHtml);
+      const sanitized = await optimizeInlineHtmlImages(
+        sanitizeArticleHtml(contentHtml)
+      );
+      if (!sanitized) {
+        return next(ApiError.badRequest("Nội dung bài viết không hợp lệ"));
+      }
+      updateData.contentHtml = sanitized;
+      updateData.toc = extractTocFromHtml(sanitized);
     }
     if (img !== undefined) {
-      const rawImg = String(img).trim();
+      const rawImg = String(img || "").trim();
       if (rawImg) {
-        const bin = loadBinaryImage(rawImg);
+        const bin = await loadOptimizedBinaryImage(rawImg, "article");
         if (bin) {
+          invalidateArticleImage(article.slug);
           updateData.imageData = bin;
-          updateData.img = `/api/articles/${article.slug}/image`;
-        } else {
-          updateData.img = rawImg;
+          updateData.img = `/api/articles/${article.slug}/image?v=${Date.now()}`;
+        } else if (rawImg.startsWith("https://") || rawImg.startsWith("/")) {
+          updateData.img = rawImg.slice(0, 500);
         }
       } else {
+        invalidateArticleImage(article.slug);
         updateData.img = null;
-        updateData.imageData = { data: null, contentType: "image/png" };
+        updateData.imageData = { data: null, contentType: "image/webp" };
       }
     }
     if (tags !== undefined) {
-      updateData.tags = Array.isArray(tags)
-        ? tags
-        : typeof tags === "string"
-        ? tags.split(",").map((t) => t.trim()).filter(Boolean)
-        : [];
+      updateData.tags = (
+        Array.isArray(tags)
+          ? tags
+          : typeof tags === "string"
+          ? tags.split(",")
+          : []
+      )
+        .map((t) => String(t).trim().slice(0, 30))
+        .filter(Boolean)
+        .slice(0, 12);
     }
 
-    const updated = await Article.findByIdAndUpdate(req.params.id, updateData, { new: true });
+    const updated = await Article.findByIdAndUpdate(req.params.id, updateData, {
+      new: true,
+    }).select("-imageData.data");
     res.json({ success: true, article: updated });
   } catch (err) {
     next(err);
@@ -799,19 +1034,19 @@ catalogRouter.put("/user/articles/:id", async (req, res, next) => {
 // DELETE /api/user/articles/:id (Xóa hoặc ẩn bài viết của người dùng)
 catalogRouter.delete("/user/articles/:id", async (req, res, next) => {
   try {
-    if (!req.session?.userId && !req.session?.username) {
-      return next(ApiError.unauthorized("Vui lòng đăng nhập tài khoản"));
+    const account = await requireVerifiedAccount(req);
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return next(ApiError.notFound("Không tìm thấy bài viết"));
     }
 
     const article = await Article.findById(req.params.id);
     if (!article) return next(ApiError.notFound("Không tìm thấy bài viết"));
 
-    const isAuthor =
-      (article.authorId && req.session.userId && article.authorId.toString() === req.session.userId) ||
-      article.authorName === req.session.username ||
-      req.session.role === "admin";
+    const isOwner = article.authorId
+      ? article.authorId.toString() === account._id.toString()
+      : article.authorName === account.username;
 
-    if (!isAuthor) {
+    if (!isOwner && account.role !== "admin") {
       return next(ApiError.forbidden("Bạn không có quyền xóa bài viết này"));
     }
 

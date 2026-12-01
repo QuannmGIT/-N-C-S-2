@@ -5,8 +5,22 @@ import Footer from "../components/Footer.jsx";
 import { usePageStylesheets } from "../lib/usePageStyles.js";
 import { useApi } from "../lib/useApi.js";
 import { dateLabel, readsLabel } from "../lib/format.js";
+import { useTranslation, useLanguage } from "../lib/i18n.jsx";
+import { useToast } from "../lib/toast.jsx";
+import { sanitizeRichHtml } from "../lib/sanitizeHtml.js";
+import { withImageWidth } from "../lib/imageOptimize.js";
+import "../styles/blog-post-extras.css";
 
 const avatar = "/assets/icons/userlogo.svg";
+
+const CATEGORY_MAP = {
+  Tutorials: "blog.categories.tutorials",
+  Reviews: "blog.categories.reviews",
+  Technical: "blog.categories.technical",
+  "Tips & Tricks": "blog.categories.tips",
+  "AI & IoT": "blog.categories.aiIot",
+  Projects: "blog.categories.projects",
+};
 
 // Shown when the API returns 404 (unknown slug) or the fetch fails — the
 // honest version of the old POSTS.__default__ fallback.
@@ -21,7 +35,7 @@ const NOT_FOUND = {
   reads: 0,
   img: null,
   emoji: "🛸",
-  gradient: "linear-gradient(135deg,#08121f,#14283f)",
+  gradient: "var(--code-bg)",
   tags: [],
   toc: [],
   content:
@@ -29,19 +43,16 @@ const NOT_FOUND = {
 };
 
 function RelThumb({ item }) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [item?.img, item?.slug]);
-
+  const [failedKey, setFailedKey] = useState(null);
+  const imgIdentity = `${item?.slug || ""}|${item?.img || ""}`;
+  const failed = failedKey === imgIdentity;
   const hasImage = Boolean(item?.img) && !failed;
 
   return (
     <div
       className="rel-thumb"
       style={{
-        background: item?.gradient ?? "linear-gradient(135deg,#1a0d08,#2d1506)",
+        background: item?.gradient ?? "var(--code-bg)",
         position: "relative",
         overflow: "hidden",
         display: "flex",
@@ -52,12 +63,15 @@ function RelThumb({ item }) {
     >
       {item?.img ? (
         <img
-          src={item.img}
+          src={withImageWidth(item.img, 200)}
           alt={item.title || ""}
+          width="72"
+          height="72"
           loading="lazy"
+          decoding="async"
           onError={(e) => {
             if (e.target && e.target.naturalWidth === 0) {
-              setFailed(true);
+              setFailedKey(imgIdentity);
             }
           }}
           style={{
@@ -80,19 +94,16 @@ function RelThumb({ item }) {
 }
 
 function PostHeroImg({ post }) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [post?.img, post?.slug]);
-
+  const [failedKey, setFailedKey] = useState(null);
+  const imgIdentity = `${post?.slug || ""}|${post?.img || ""}`;
+  const failed = failedKey === imgIdentity;
   const hasImage = Boolean(post?.img) && !failed;
 
   return (
     <div
       className="post-hero-img"
       style={{
-        background: post?.gradient ?? "linear-gradient(135deg,#1a0d08,#2d1506)",
+        background: post?.gradient ?? "var(--code-bg)",
         position: "relative",
         overflow: "hidden",
         display: "flex",
@@ -103,12 +114,14 @@ function PostHeroImg({ post }) {
     >
       {post?.img ? (
         <img
-          src={post.img}
+          src={withImageWidth(post.img, 1080)}
           alt={post.title || ""}
-          loading="lazy"
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
           onError={(e) => {
             if (e.target && e.target.naturalWidth === 0) {
-              setFailed(true);
+              setFailedKey(imgIdentity);
             }
           }}
           style={{
@@ -136,7 +149,7 @@ function PostHeroImg({ post }) {
  * a component so hooks stay valid while the parent re-renders per slug.
  */
 function RelatedPosts({ category, exclude }) {
-  const navigate = useNavigate();
+  const { t } = useTranslation();
   const related = useApi("/api/articles", {
     category: category || undefined,
     sort: "popular",
@@ -148,33 +161,39 @@ function RelatedPosts({ category, exclude }) {
   if (list.length === 0) {
     return related.loading ? null : (
       <p style={{ fontSize: "0.8rem", color: "var(--ink3)" }}>
-        No related posts yet.
+        {t('post.noRelatedPosts')}
       </p>
     );
   }
   return list.map((rp) => (
-    <div
+    <Link
       className="related-item"
       key={rp.slug}
-      onClick={() => navigate(`/blog/${rp.slug}`)}
+      to={`/blog/${rp.slug}`}
+      style={{ textDecoration: "none", color: "inherit" }}
     >
       <RelThumb item={rp} />
       <div>
         <h4>{rp.title}</h4>
         <span>
-          {rp.minutes} min read · {rp.category}
+          {rp.minutes} {t('common.minRead')} · {CATEGORY_MAP[rp.category] ? t(CATEGORY_MAP[rp.category]) : rp.category}
         </span>
       </div>
-    </div>
+    </Link>
   ));
 }
 
 export default function PostPage() {
   const ready = usePageStylesheets(["/styles/post-page.css"]);
+  const { t } = useTranslation();
+  const { lang } = useLanguage();
+  const toast = useToast();
   const { slug } = useParams();
   const article = useApi(`/api/articles/${slug}`);
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [nlEmail, setNlEmail] = useState("");
+  const [nlDone, setNlDone] = useState(false);
   const navigate = useNavigate();
 
   // (all hooks run before this early return — rules of hooks)
@@ -217,9 +236,8 @@ export default function PostPage() {
         links={[
           { label: "Home", to: "/" },
           { label: "Products", to: "/shop" },
-          { label: "Projects", to: "/projects" },
           { label: "Blog", to: "/blog", active: true },
-          { label: "Contact", to: "/#contact-section" },
+          { label: "Contact", to: "/contact" },
         ]}
       />
 
@@ -232,30 +250,30 @@ export default function PostPage() {
             color: "var(--ink3)",
           }}
         >
-          Loading article…
+          {t('common.loading')}
         </div>
       ) : (
         <>
           <div className="breadcrumb">
-            <Link to="/">Home</Link>
+            <Link to="/">{t('nav.home')}</Link>
             <span>›</span>
-            <Link to="/blog">Blog</Link>
+            <Link to="/blog">{t('nav.blog')}</Link>
             <span>›</span>
-            <span>{post.category}</span>
+            <span>{CATEGORY_MAP[post.category] ? t(CATEGORY_MAP[post.category]) : (post.catLabel ?? post.category)}</span>
           </div>
 
-          <div className="page-wrap">
+          <main className="page-wrap">
             {/* ARTICLE */}
             <article id="articleArea">
               <Link to="/blog" className="back-btn">
-                ← Back to Blog
+                {t('post.backToBlog')}
               </Link>
 
               <div
                 className="post-tag"
                 style={{ color: post.catColor ?? undefined }}
               >
-                {post.catLabel ?? post.category}
+                {CATEGORY_MAP[post.category] ? t(CATEGORY_MAP[post.category]) : (post.catLabel ?? post.category)}
               </div>
 
               <h1>{post.title}</h1>
@@ -263,41 +281,48 @@ export default function PostPage() {
               <div className="post-meta-row">
                 <div className="meta-author">
                   <div className="meta-avatar">
-                    <img src={post.avatar ?? avatar} alt="" />
+                    <img src={post.avatar ?? avatar} alt="" loading="lazy" />
                   </div>
                   <span>{post.author}</span>
                 </div>
-                <span>{dateLabel(post.published)}</span>
+                <span>{dateLabel(post.published, lang)}</span>
                 <span>·</span>
-                <span>{post.minutes} min read</span>
+                <span>{post.minutes} {t('common.minRead')}</span>
                 <span>·</span>
-                <span>{readsLabel(post.reads)} reads</span>
+                <span>{readsLabel(post.reads)} {t('common.reads')}</span>
               </div>
 
               <PostHeroImg post={post} />
 
               <div
                 className="post-content"
-                dangerouslySetInnerHTML={{ __html: post.content }}
+                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(post.content) }}
               />
 
               <div className="post-tags">
-                {post.tags.map((t) => (
+                {post.tags.map((tTag) => (
                   <span
                     className="post-tag-chip"
-                    key={t}
+                    key={tTag}
                     onClick={() => navigate("/blog")}
                   >
-                    {t}
+                    {tTag}
                   </span>
                 ))}
               </div>
 
               <div className="share-row">
-                <span className="share-label">Share</span>
-                <a className="share-btn" title="Copy link" onClick={copyLink}>
+                <span className="share-label">{t('post.share')}</span>
+                <button
+                  type="button"
+                  className="share-btn"
+                  title={t('post.copyLink')}
+                  aria-label={t('post.copyLink')}
+                  onClick={copyLink}
+                  style={{ cursor: "pointer" }}
+                >
                   {copied ? "✅" : "🔗"}
-                </a>
+                </button>
                 <a
                   className="share-btn"
                   title="Twitter/X"
@@ -322,14 +347,14 @@ export default function PostPage() {
             {/* SIDEBAR */}
             <aside className="sidebar">
               <div className="sidebar-card">
-                <div className="sidebar-head">📋 Contents</div>
+                <div className="sidebar-head">📋 {t('post.contents')}</div>
                 <ul className="toc-list">
                   {post.toc.length === 0 ? (
                     <li>
                       <span
                         style={{ color: "var(--ink3)", fontSize: "0.8rem" }}
                       >
-                        No sections
+                        {t('post.noSections')}
                       </span>
                     </li>
                   ) : (
@@ -346,62 +371,87 @@ export default function PostPage() {
               </div>
 
               <div className="sidebar-card">
-                <div className="sidebar-head">📖 Related Posts</div>
+                <div className="sidebar-head">📖 {t('post.relatedPosts')}</div>
                 <RelatedPosts category={post.category} exclude={slug} />
               </div>
 
-              <div
-                className="sidebar-card"
-                style={{ background: "var(--ink)", borderColor: "var(--ink)" }}
-              >
-                <div className="sidebar-head" style={{ color: "#fff" }}>
-                  <img src="/assets/icons/Newsletter.svg" alt="" /> Newsletter
+              <div className="sidebar-card nl-card">
+                <div className="sidebar-head">
+                  <img src="/assets/icons/Newsletter.svg" alt="" />{" "}
+                  {t("blog.newsletterCardTitle")}
                 </div>
                 <p
                   style={{
                     fontSize: "0.82rem",
-                    color: "rgba(255,255,255,.6)",
+                    color: "var(--callout-muted)",
                     lineHeight: 1.65,
                     marginBottom: 16,
                   }}
                 >
-                  Get new articles in your inbox every week.
+                  {t("blog.newsletterCardDesc")}
                 </p>
-                <input
-                  type="email"
-                  placeholder="your@email.com"
-                  style={{
-                    width: "100%",
-                    background: "rgba(255,255,255,.08)",
-                    border: "1px solid rgba(255,255,255,.15)",
-                    borderRadius: 10,
-                    padding: "9px 12px",
-                    color: "#fff",
-                    fontFamily: "'JetBrains Mono',monospace",
-                    fontSize: "0.82rem",
-                    outline: "none",
-                    marginBottom: 10,
-                  }}
-                />
-                <button
-                  style={{
-                    width: "100%",
-                    background: "var(--accent)",
-                    color: "#fff",
-                    border: "none",
-                    borderRadius: 10,
-                    padding: 10,
-                    fontFamily: "'JetBrains Mono',monospace",
-                    fontWeight: 700,
-                    fontSize: "0.82rem",
-                    cursor: "pointer",
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = nlEmail.trim();
+                    if (!trimmed || !trimmed.includes("@")) return;
+                    setNlDone(true);
+                    setNlEmail("");
+                    toast?.(
+                      lang === "vi"
+                        ? "Đã đăng ký nhận bản tin VoltCore!"
+                        : "Subscribed to VoltCore Newsletter!"
+                    );
+                    setTimeout(() => setNlDone(false), 3000);
                   }}
                 >
-                  Subscribe ✦
-                </button>
+                  <input
+                    className="nl-input"
+                    type="email"
+                    required
+                    value={nlEmail}
+                    onChange={(e) => setNlEmail(e.target.value)}
+                    placeholder="your@email.com"
+                    style={{
+                      width: "100%",
+                      boxSizing: "border-box",
+                      background: "var(--callout-input-bg)",
+                      border: "1px solid var(--callout-input-border)",
+                      borderRadius: 10,
+                      padding: "10px 12px",
+                      color: "var(--callout-text)",
+                      fontFamily: "'JetBrains Mono', monospace",
+                      fontSize: "0.82rem",
+                      marginBottom: 10,
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="nl-btn"
+                    style={{
+                      width: "100%",
+                      background: nlDone ? "var(--status-ok)" : "var(--accent)",
+                      color: nlDone ? "var(--on-solid)" : "var(--accent-contrast)",
+                      border: "none",
+                      borderRadius: 10,
+                      padding: "11px 12px",
+                      fontFamily: "'JetBrains Mono', monospace",
+                      fontWeight: 700,
+                      fontSize: "0.82rem",
+                      cursor: "pointer",
+                      transition: "all 0.2s",
+                    }}
+                  >
+                    {nlDone
+                      ? lang === "vi"
+                        ? "✓ Đã đăng ký!"
+                        : "✓ Subscribed!"
+                      : t("blog.subscribeFree")}
+                  </button>
+                </form>
               </div>
             </aside>
-          </div>
+          </main>
         </>
       )}
 

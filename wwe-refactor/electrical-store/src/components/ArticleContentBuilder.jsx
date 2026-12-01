@@ -1,23 +1,20 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "../lib/i18n.jsx";
+import { compressImageFile } from "../lib/imageOptimize.js";
+import { useDevice } from "../lib/device.jsx";
 
 const MONO = "'JetBrains Mono', monospace";
 
-export const BLOCK_TYPES = [
-  { key: "h2", label: "Tiêu đề phụ (H2)", icon: "📑", desc: '<h2 id="s0">...</h2> (Tự động tạo id mục lục s0, s1...)' },
-  { key: "h3", label: "Tiêu đề nhỏ (H3)", icon: "📌", desc: "<h3>...</h3> (Tiêu đề phân đoạn nhỏ hơn)" },
-  { key: "p", label: "Đoạn văn (P)", icon: "📝", desc: "<p>...</p> (Nội dung văn bản thông thường)" },
-  { key: "code", label: "Mã nguồn (Code)", icon: "💻", desc: "<pre><code>...</code></pre> (Khối mã lập trình C++, JS, Python...)" },
-  { key: "info", label: "Hộp ghi chú (Info)", icon: "💡", desc: '<div class="info-box">...</div> (Hộp lưu ý nổi bật với icon bóng đèn)' },
-  { key: "quote", label: "Trích dẫn (Quote)", icon: "💬", desc: "<blockquote><p>...</p></blockquote> (Khối trích dẫn / lưu ý)" },
-  { key: "list", label: "Danh sách (List)", icon: "📋", desc: "<ul><li>...</li></ul> (Danh sách gạch đầu dòng từ mỗi dòng nhập)" },
-  { key: "image", label: "Hình ảnh (Image)", icon: "🖼️", desc: "Chèn ảnh minh họa hiển thị vào bài viết" },
-  { key: "raw", label: "Mã HTML tùy chỉnh", icon: "⚡", desc: "Mã HTML tự do do bạn tự viết" },
-];
+let blockSeq = 1;
+function createBlockId(suffix = "") {
+  blockSeq += 1;
+  return suffix ? `b_${blockSeq}_${suffix}` : `b_${blockSeq}`;
+}
 
 /**
- * Sinh mã HTML cho một khối nội dung cụ thể
+ * Sinh mã HTML cho một khối nội dung cụ thể để hiển thị xem trước trực quan
  */
-export function generateBlockHtml(block, allBlocks) {
+function generateBlockHtml(block, allBlocks) {
   const text = block.content || "";
   switch (block.type) {
     case "h2": {
@@ -50,7 +47,7 @@ export function generateBlockHtml(block, allBlocks) {
     case "list": {
       const lines = (text || "Mục 1\nMục 2\nMục 3")
         .split("\n")
-        .map((l) => l.trim().replace(/^[•\-\*]\s*/, ""))
+        .map((l) => l.trim().replace(/^[•\-*]\s*/, ""))
         .filter(Boolean);
       return `<ul>\n${lines.map((li) => `  <li>${li}</li>`).join("\n")}\n</ul>`;
     }
@@ -58,21 +55,22 @@ export function generateBlockHtml(block, allBlocks) {
       const src = text.trim() || "/assets/img/esp32 getting started.png";
       return `<figure style="margin: 16px 0; text-align: center;"><img src="${src}" alt="Hình ảnh minh họa" style="max-width: 100%; max-height: 380px; object-fit: contain; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);" /></figure>`;
     }
-    case "raw":
-    default:
-      return text || "<!-- Mã HTML tùy chỉnh -->";
+    default: {
+      const formatted = text ? text.replace(/\n/g, "<br/>") : "";
+      return `<p>${formatted}</p>`;
+    }
   }
 }
 
 /**
- * Ghép toàn bộ các khối thành chuỗi mã HTML hoàn chỉnh
+ * Ghép toàn bộ các khối thành chuỗi nội dung hoàn chỉnh để lưu bài viết
  */
-export function compileBlocksToHtml(blocks) {
+function compileBlocksToHtml(blocks) {
   let h2Count = 0;
   return blocks
     .map((b) => {
       const text = b.content || "";
-      if (!text.trim() && b.type !== "raw") return "";
+      if (!text.trim()) return "";
       switch (b.type) {
         case "h2": {
           const sId = `s${h2Count++}`;
@@ -96,7 +94,7 @@ export function compileBlocksToHtml(blocks) {
         case "list": {
           const lines = text
             .split("\n")
-            .map((l) => l.trim().replace(/^[•\-\*]\s*/, ""))
+            .map((l) => l.trim().replace(/^[•\-*]\s*/, ""))
             .filter(Boolean);
           if (lines.length === 0) return "";
           return `<ul>\n${lines.map((li) => `  <li>${li}</li>`).join("\n")}\n</ul>`;
@@ -105,9 +103,8 @@ export function compileBlocksToHtml(blocks) {
           const src = text.trim() || "/assets/img/esp32 getting started.png";
           return `<figure style="margin: 20px 0; text-align: center;">\n  <img src="${src}" alt="Hình ảnh minh họa" style="max-width: 100%; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);" />\n</figure>`;
         }
-        case "raw":
         default:
-          return text;
+          return `<p>${text.trim().replace(/\n/g, "<br/>")}</p>`;
       }
     })
     .filter(Boolean)
@@ -115,18 +112,18 @@ export function compileBlocksToHtml(blocks) {
 }
 
 /**
- * Phân tích chuỗi HTML có sẵn thành danh sách khối
+ * Phân tích nội dung bài viết có sẵn thành danh sách khối trực quan
  */
-export function parseHtmlToBlocks(htmlString) {
+function parseHtmlToBlocks(htmlString) {
   if (!htmlString || !htmlString.trim()) {
     return [
       {
-        id: "b_" + Date.now() + "_1",
+        id: createBlockId("1"),
         type: "h2",
         content: "Why ESP32?",
       },
       {
-        id: "b_" + Date.now() + "_2",
+        id: createBlockId("2"),
         type: "p",
         content: "ESP32 là vi điều khiển mạnh mẽ giá rẻ tích hợp WiFi và Bluetooth dành cho các dự án IoT...",
       },
@@ -141,7 +138,7 @@ export function parseHtmlToBlocks(htmlString) {
     if (bodyChildren.length === 0) {
       return [
         {
-          id: "b_" + Date.now(),
+          id: createBlockId(),
           type: "p",
           content: htmlString.trim(),
         },
@@ -151,7 +148,7 @@ export function parseHtmlToBlocks(htmlString) {
     const blocks = [];
     bodyChildren.forEach((el, idx) => {
       const tagName = el.tagName.toLowerCase();
-      const id = "b_" + Date.now() + "_" + idx;
+      const id = createBlockId(String(idx));
 
       if (tagName === "h2") {
         blocks.push({
@@ -169,7 +166,7 @@ export function parseHtmlToBlocks(htmlString) {
         blocks.push({
           id,
           type: "p",
-          content: el.innerHTML.trim().replace(/<br\s*\/?>/gi, "\n"),
+          content: el.textContent.trim(),
         });
       } else if (tagName === "pre") {
         const codeEl = el.querySelector("code");
@@ -183,14 +180,14 @@ export function parseHtmlToBlocks(htmlString) {
         blocks.push({
           id,
           type: "info",
-          content: pEl ? pEl.innerHTML.trim() : el.innerHTML.trim(),
+          content: pEl ? pEl.textContent.trim() : el.textContent.trim(),
         });
       } else if (tagName === "blockquote") {
         const pEl = el.querySelector("p");
         blocks.push({
           id,
           type: "quote",
-          content: pEl ? pEl.innerHTML.trim() : el.innerHTML.trim(),
+          content: pEl ? pEl.textContent.trim() : el.textContent.trim(),
         });
       } else if (tagName === "ul" || tagName === "ol") {
         const lis = Array.from(el.querySelectorAll("li")).map((li) => li.textContent.trim());
@@ -204,14 +201,17 @@ export function parseHtmlToBlocks(htmlString) {
         blocks.push({
           id,
           type: "image",
-          content: imgEl ? imgEl.getAttribute("src") : "",
+          content: imgEl ? imgEl.getAttribute("src") || "" : "",
         });
       } else {
-        blocks.push({
-          id,
-          type: "raw",
-          content: el.outerHTML,
-        });
+        const cleanText = el.textContent.trim();
+        if (cleanText) {
+          blocks.push({
+            id,
+            type: "p",
+            content: cleanText,
+          });
+        }
       }
     });
 
@@ -219,54 +219,141 @@ export function parseHtmlToBlocks(htmlString) {
       ? blocks
       : [
           {
-            id: "b_" + Date.now(),
-            type: "raw",
-            content: htmlString,
+            id: createBlockId(),
+            type: "p",
+            content: "",
           },
         ];
   } catch {
     return [
       {
-        id: "b_" + Date.now(),
-        type: "raw",
-        content: htmlString,
+        id: createBlockId(),
+        type: "p",
+        content: htmlString.replace(/<[^>]+>/g, "").trim(),
       },
     ];
   }
 }
 
 /**
- * Component Trình Dựng Nội Dung Chi Tiết Bài Viết Theo Khối
- * - Bên trái: Ô nhập nội dung & Khung xem trước mã code HTML sinh ra
- * - Bên phải: Các nút tính năng (Tiêu đề phụ, Tiêu đề nhỏ, Đoạn văn, Mã nguồn...)
- * - Dưới cùng: Nút "+" lớn để thêm khối nội dung mới
+ * Component Trình Dựng Nội Dung Chi Tiết Bài Viết Theo Khối (Chỉ gồm Block Builder & Live Preview)
  */
-export default function ArticleContentBuilder({ value, onChange }) {
-  // Chế độ xem: "builder" (Dựng khối) | "code" (Mã HTML tổng) | "preview" (Xem trước bài viết)
+export default function ArticleContentBuilder({ value, onChange, forceDark = false }) {
+  const { t } = useTranslation();
+  const { isMobile } = useDevice();
+  void forceDark;
+
+  const bui = {
+    outerBg: "var(--card-solid)",
+    outerBorder: "var(--border-strong)",
+    outerShadow: "var(--shadow-card)",
+    blockBg: "var(--option-bg)",
+    blockBorder: "var(--border)",
+    blockH2Border: "var(--accent-border)",
+    blockCodeBorder: "var(--accent2-border)",
+    inputBg: "var(--input-bg)",
+    subInputBg: "var(--subtle-bg)",
+    inputBorder: "var(--border-strong)",
+    subtleBg: "var(--subtle-bg)",
+    btnBg: "var(--elevated-bg)",
+    btnBorder: "var(--border)",
+    text: "var(--text)",
+    textSub: "var(--text-sub)",
+    textMuted: "var(--text-muted)",
+    divider: "var(--border2)",
+    accent: "var(--accent)",
+    accentText: "var(--accent-contrast)",
+    accentSoftBg: "var(--accent-soft)",
+    accentBorder: "var(--accent-border)",
+    accent2: "var(--accent2)",
+    accent2Text: "var(--accent2-contrast)",
+    accent2SoftBg: "var(--accent2-soft)",
+    accent2Border: "var(--accent2-border)",
+    warn: "var(--status-warn)",
+    warnSoftBg: "var(--status-warn-bg)",
+    warnBorder: "var(--status-warn-border)",
+    solidBtnBg: "var(--solid-btn-bg)",
+    solidBtnText: "var(--solid-btn-text)",
+    dangerBg: "var(--status-err-bg)",
+    dangerBorder: "var(--status-err-border)",
+    dangerText: "var(--status-err)",
+    previewBg: "var(--input-bg)",
+    previewBorder: "var(--border)",
+    previewText: "var(--text-sub)",
+    previewHeading: "var(--text)",
+    previewMuted: "var(--text-muted)",
+    previewInlineCodeBg: "var(--subtle-bg)",
+    previewPreBg: "var(--code-bg)",
+    previewQuoteBorder: "var(--accent2-border)",
+    previewQuoteBg: "var(--accent2-soft)",
+    previewInfoBorder: "var(--status-info-border)",
+    previewInfoBg: "var(--status-info-bg)",
+  };
+
+  const blockTypes = [
+    { key: "h2", label: t("articleBuilder.types.h2"), icon: "📑", desc: t("articleBuilder.types.h2Desc") },
+    { key: "h3", label: t("articleBuilder.types.h3"), icon: "📌", desc: t("articleBuilder.types.h3Desc") },
+    { key: "p", label: t("articleBuilder.types.p"), icon: "📝", desc: t("articleBuilder.types.pDesc") },
+    { key: "code", label: t("articleBuilder.types.code"), icon: "💻", desc: t("articleBuilder.types.codeDesc") },
+    { key: "info", label: t("articleBuilder.types.info"), icon: "💡", desc: t("articleBuilder.types.infoDesc") },
+    { key: "quote", label: t("articleBuilder.types.quote"), icon: "💬", desc: t("articleBuilder.types.quoteDesc") },
+    { key: "list", label: t("articleBuilder.types.list"), icon: "📋", desc: t("articleBuilder.types.listDesc") },
+    { key: "image", label: t("articleBuilder.types.image"), icon: "🖼️", desc: t("articleBuilder.types.imageDesc") },
+  ];
+
+  // Chế độ xem: "builder" (Dựng khối) | "preview" (Xem trước bài viết)
   const [editorMode, setEditorMode] = useState("builder");
   const [blocks, setBlocks] = useState(() => parseHtmlToBlocks(value));
-  const [blockViewModes, setBlockViewModes] = useState({}); // id -> "content" | "code"
-  const [copiedNotification, setCopiedNotification] = useState(false);
 
-  // Đồng bộ ra ngoài onChange khi blocks thay đổi
+  const lastEmittedRef = useRef(value ?? compileBlocksToHtml(blocks));
+
+  // Đồng bộ từ bên ngoài vào blocks khi value thay đổi (Load draft, Reset form, Cancel edit, Chọn bài để sửa)
   useEffect(() => {
-    const compiled = compileBlocksToHtml(blocks);
-    if (compiled !== value) {
-      onChange(compiled);
+    if (typeof value === "string" && value !== lastEmittedRef.current) {
+      lastEmittedRef.current = value;
+      setBlocks(parseHtmlToBlocks(value));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blocks]);
+  }, [value]);
+
+  const commitBlocks = (updater) => {
+    setBlocks((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      const compiled = compileBlocksToHtml(next);
+      lastEmittedRef.current = compiled;
+      if (compiled !== value) {
+        onChange(compiled);
+      }
+      return next;
+    });
+  };
 
   // Cập nhật nội dung một khối
   const handleUpdateBlockContent = (id, newContent) => {
-    setBlocks((prev) =>
+    commitBlocks((prev) =>
       prev.map((b) => (b.id === id ? { ...b, content: newContent } : b))
     );
   };
 
+  // Tải ảnh từ thiết bị cho khối Hình ảnh (tự động nén sang WebP nhẹ & mượt)
+  const handleBlockImageUpload = async (id, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !file.type.startsWith("image/")) return;
+    try {
+      const optimized = await compressImageFile(file, {
+        maxWidth: 1080,
+        maxHeight: 780,
+        quality: 0.82,
+      });
+      handleUpdateBlockContent(id, optimized.dataUrl);
+    } catch {
+      // Bỏ qua nếu file ảnh bị hỏng
+    }
+  };
+
   // Thay đổi loại tính năng của khối (bấm nút bên phải)
   const handleChangeBlockType = (id, newType) => {
-    setBlocks((prev) =>
+    commitBlocks((prev) =>
       prev.map((b) => (b.id === id ? { ...b, type: newType } : b))
     );
   };
@@ -274,34 +361,33 @@ export default function ArticleContentBuilder({ value, onChange }) {
   // Thêm khối mới ở dưới cùng
   const handleAddBlock = (defaultType = "p") => {
     const newBlock = {
-      id: "b_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      id: createBlockId(),
       type: defaultType,
-      content: defaultType === "h2" ? "Tiêu đề mới" : "",
+      content: defaultType === "h2" ? (t("createPost.initialHeading") || "Why ESP32?") : "",
     };
-    setBlocks((prev) => [...prev, newBlock]);
+    commitBlocks((prev) => [...prev, newBlock]);
   };
 
   // Xóa một khối
   const handleDeleteBlock = (id) => {
     if (blocks.length <= 1) {
-      // Giữ lại ít nhất 1 khối rỗng
-      setBlocks([
+      commitBlocks([
         {
-          id: "b_" + Date.now(),
+          id: createBlockId(),
           type: "p",
           content: "",
         },
       ]);
       return;
     }
-    setBlocks((prev) => prev.filter((b) => b.id !== id));
+    commitBlocks((prev) => prev.filter((b) => b.id !== id));
   };
 
   // Di chuyển khối lên / xuống
   const handleMoveBlock = (index, direction) => {
     const targetIdx = index + direction;
     if (targetIdx < 0 || targetIdx >= blocks.length) return;
-    setBlocks((prev) => {
+    commitBlocks((prev) => {
       const next = [...prev];
       const temp = next[index];
       next[index] = next[targetIdx];
@@ -310,41 +396,28 @@ export default function ArticleContentBuilder({ value, onChange }) {
     });
   };
 
-  // Đổi chế độ xem riêng của một khối (Nhập nội dung vs Xem code)
-  const toggleBlockViewMode = (id) => {
-    setBlockViewModes((prev) => ({
-      ...prev,
-      [id]: prev[id] === "code" ? "content" : "code",
-    }));
-  };
-
-  // Sao chép toàn bộ HTML
-  const handleCopyHtml = () => {
-    const compiled = compileBlocksToHtml(blocks);
-    navigator.clipboard.writeText(compiled);
-    setCopiedNotification(true);
-    setTimeout(() => setCopiedNotification(false), 2000);
-  };
-
   const h2Count = blocks.filter((b) => b.type === "h2").length;
+  const scopeClass = "acb-theme-scope";
 
   return (
     <div
+      className={scopeClass}
       style={{
         display: "flex",
         flexDirection: "column",
         gap: "14px",
-        background: "#080c10",
-        border: "1px solid rgba(0, 229, 255, 0.25)",
-        borderRadius: "10px",
-        padding: "16px",
+        background: bui.outerBg,
+        border: `1px solid ${bui.outerBorder}`,
+        borderRadius: "12px",
+        padding: isMobile ? "12px" : "16px",
         fontFamily: MONO,
         width: "100%",
         boxSizing: "border-box",
         overflowX: "hidden",
+        boxShadow: bui.outerShadow,
       }}
     >
-      {/* 1. THANH ĐIỀU HƯỚNG CHẾ ĐỘ XEM TRÊN CÙNG */}
+      {/* 1. THANH ĐIỀU HƯỚNG CHẾ ĐỘ XEM TRÊN CÙNG (CHỈ GỒM BLOCK BUILDER & LIVE PREVIEW) */}
       <div
         style={{
           display: "flex",
@@ -352,7 +425,7 @@ export default function ArticleContentBuilder({ value, onChange }) {
           alignItems: "center",
           flexWrap: "wrap",
           gap: "10px",
-          borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+          borderBottom: `1px solid ${bui.divider}`,
           paddingBottom: "12px",
         }}
       >
@@ -361,9 +434,9 @@ export default function ArticleContentBuilder({ value, onChange }) {
             type="button"
             onClick={() => setEditorMode("builder")}
             style={{
-              background: editorMode === "builder" ? "#00e5ff" : "rgba(255, 255, 255, 0.05)",
-              color: editorMode === "builder" ? "#080c10" : "#7a8fa6",
-              border: editorMode === "builder" ? "none" : "1px solid rgba(255, 255, 255, 0.1)",
+              background: editorMode === "builder" ? bui.accent : bui.subtleBg,
+              color: editorMode === "builder" ? bui.accentText : bui.textSub,
+              border: `1px solid ${editorMode === "builder" ? bui.accent : bui.btnBorder}`,
               padding: "7px 14px",
               borderRadius: "6px",
               fontFamily: "inherit",
@@ -376,38 +449,16 @@ export default function ArticleContentBuilder({ value, onChange }) {
               transition: "all 0.15s",
             }}
           >
-            🧱 Trình dựng khối (Nội dung &amp; Nút tính năng)
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setEditorMode("code")}
-            style={{
-              background: editorMode === "code" ? "#00e5ff" : "rgba(255, 255, 255, 0.05)",
-              color: editorMode === "code" ? "#080c10" : "#7a8fa6",
-              border: editorMode === "code" ? "none" : "1px solid rgba(255, 255, 255, 0.1)",
-              padding: "7px 14px",
-              borderRadius: "6px",
-              fontFamily: "inherit",
-              fontSize: "0.78rem",
-              fontWeight: 700,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              transition: "all 0.15s",
-            }}
-          >
-            💻 Xem toàn bộ mã HTML tổng
+            {t("articleBuilder.tabBuilder")}
           </button>
 
           <button
             type="button"
             onClick={() => setEditorMode("preview")}
             style={{
-              background: editorMode === "preview" ? "#00ff88" : "rgba(255, 255, 255, 0.05)",
-              color: editorMode === "preview" ? "#080c10" : "#7a8fa6",
-              border: editorMode === "preview" ? "none" : "1px solid rgba(255, 255, 255, 0.1)",
+              background: editorMode === "preview" ? bui.accent2 : bui.subtleBg,
+              color: editorMode === "preview" ? bui.accent2Text : bui.textSub,
+              border: `1px solid ${editorMode === "preview" ? bui.accent2 : bui.btnBorder}`,
               padding: "7px 14px",
               borderRadius: "6px",
               fontFamily: "inherit",
@@ -420,18 +471,14 @@ export default function ArticleContentBuilder({ value, onChange }) {
               transition: "all 0.15s",
             }}
           >
-            👁️ Xem trước bài viết
+            {t("articleBuilder.tabPreview")}
           </button>
         </div>
 
-        <div style={{ fontSize: "0.74rem", color: "#7a8fa6", display: "flex", alignItems: "center", gap: "10px" }}>
-          <span>
-            Tổng: <strong style={{ color: "#00e5ff" }}>{blocks.length}</strong> khối
-          </span>
+        <div style={{ fontSize: "0.74rem", color: bui.textMuted, display: "flex", alignItems: "center", gap: "10px" }}>
+          <span>{t("articleBuilder.totalBlocks", { count: blocks.length })}</span>
           <span>•</span>
-          <span>
-            Mục lục (H2): <strong style={{ color: "#00ff88" }}>{h2Count}</strong> mục
-          </span>
+          <span>{t("articleBuilder.totalH2", { count: h2Count })}</span>
         </div>
       </div>
 
@@ -439,36 +486,31 @@ export default function ArticleContentBuilder({ value, onChange }) {
       {editorMode === "builder" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           {blocks.map((block, index) => {
-            const currentTypeObj = BLOCK_TYPES.find((t) => t.key === block.type) || BLOCK_TYPES[2];
-            const isCodeMode = blockViewModes[block.id] === "code";
+            const currentTypeObj = blockTypes.find((item) => item.key === block.type) || blockTypes[2];
             const generatedHtml = generateBlockHtml(block, blocks);
 
             return (
               <div
                 key={block.id}
                 style={{
-                  background: "#0d141e",
+                  background: bui.blockBg,
                   border:
                     block.type === "h2"
-                      ? "1px solid rgba(0, 229, 255, 0.4)"
+                      ? `1px solid ${bui.blockH2Border}`
                       : block.type === "code"
-                      ? "1px solid rgba(0, 255, 136, 0.35)"
-                      : "1px solid rgba(255, 255, 255, 0.1)",
-                  borderRadius: "8px",
-                  padding: "16px",
+                      ? `1px solid ${bui.blockCodeBorder}`
+                      : `1px solid ${bui.blockBorder}`,
+                  borderRadius: "10px",
+                  padding: isMobile ? "12px" : "16px",
                   display: "grid",
-                  gridTemplateColumns: "minmax(0, 1fr) 210px",
-                  gap: "18px",
+                  gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(0, 1fr) 215px",
+                  gap: isMobile ? "14px" : "18px",
                   width: "100%",
                   boxSizing: "border-box",
                   overflowX: "hidden",
-                  boxShadow:
-                    block.type === "h2"
-                      ? "0 0 12px rgba(0, 229, 255, 0.08)"
-                      : "none",
                 }}
               >
-                {/* CỘT TRÁI: KHUNG NHẬP NỘI DUNG VÀ MÃ CODE SINH RA */}
+                {/* CỘT TRÁI: KHUNG NHẬP NỘI DUNG VÀ XEM TRƯỚC TRỰC QUAN */}
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px", minWidth: 0, width: "100%", boxSizing: "border-box" }}>
                   {/* Thanh tiêu đề khối */}
                   <div
@@ -484,8 +526,9 @@ export default function ArticleContentBuilder({ value, onChange }) {
                       <span
                         style={{
                           fontSize: "0.74rem",
-                          background: "rgba(255, 255, 255, 0.08)",
-                          color: "#fff",
+                          background: bui.subtleBg,
+                          color: bui.text,
+                          border: `1px solid ${bui.btnBorder}`,
                           padding: "2px 7px",
                           borderRadius: "4px",
                           fontWeight: 700,
@@ -497,7 +540,7 @@ export default function ArticleContentBuilder({ value, onChange }) {
                       <span
                         style={{
                           fontSize: "0.78rem",
-                          color: block.type === "h2" ? "#00e5ff" : "#00ff88",
+                          color: block.type === "h2" ? bui.accent : bui.accent2,
                           fontWeight: 700,
                           display: "flex",
                           alignItems: "center",
@@ -508,37 +551,18 @@ export default function ArticleContentBuilder({ value, onChange }) {
                       </span>
                     </div>
 
-                    {/* Nút thao tác nhanh của khối */}
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      {/* Nút chuyển đổi giữa Nhập Nội dung & Xem Code */}
-                      <button
-                        type="button"
-                        onClick={() => toggleBlockViewMode(block.id)}
-                        style={{
-                          background: isCodeMode ? "rgba(0, 229, 255, 0.2)" : "rgba(255, 255, 255, 0.06)",
-                          border: isCodeMode ? "1px solid #00e5ff" : "1px solid rgba(255, 255, 255, 0.15)",
-                          color: isCodeMode ? "#00e5ff" : "#7a8fa6",
-                          padding: "3px 9px",
-                          borderRadius: "4px",
-                          fontFamily: "inherit",
-                          fontSize: "0.72rem",
-                          fontWeight: 600,
-                          cursor: "pointer",
-                        }}
-                      >
-                        {isCodeMode ? "✏️ Sửa nội dung" : "💻 Xem code riêng"}
-                      </button>
-
-                      {/* Di chuyển lên */}
+                    {/* Nút di chuyển lên / xuống và xóa khối */}
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                       <button
                         type="button"
                         disabled={index === 0}
                         onClick={() => handleMoveBlock(index, -1)}
-                        title="Di chuyển lên trên"
+                        title={t("articleBuilder.moveUp")}
                         style={{
-                          background: "transparent",
-                          border: "1px solid rgba(255, 255, 255, 0.12)",
-                          color: index === 0 ? "#4a5568" : "#e8edf2",
+                          background: bui.btnBg,
+                          border: `1px solid ${bui.btnBorder}`,
+                          color: bui.text,
+                          opacity: index === 0 ? 0.4 : 1,
                           padding: "3px 8px",
                           borderRadius: "4px",
                           cursor: index === 0 ? "not-allowed" : "pointer",
@@ -548,16 +572,16 @@ export default function ArticleContentBuilder({ value, onChange }) {
                         ⬆️
                       </button>
 
-                      {/* Di chuyển xuống */}
                       <button
                         type="button"
                         disabled={index === blocks.length - 1}
                         onClick={() => handleMoveBlock(index, 1)}
-                        title="Di chuyển xuống dưới"
+                        title={t("articleBuilder.moveDown")}
                         style={{
-                          background: "transparent",
-                          border: "1px solid rgba(255, 255, 255, 0.12)",
-                          color: index === blocks.length - 1 ? "#4a5568" : "#e8edf2",
+                          background: bui.btnBg,
+                          border: `1px solid ${bui.btnBorder}`,
+                          color: bui.text,
+                          opacity: index === blocks.length - 1 ? 0.4 : 1,
                           padding: "3px 8px",
                           borderRadius: "4px",
                           cursor: index === blocks.length - 1 ? "not-allowed" : "pointer",
@@ -567,15 +591,14 @@ export default function ArticleContentBuilder({ value, onChange }) {
                         ⬇️
                       </button>
 
-                      {/* Xóa khối */}
                       <button
                         type="button"
                         onClick={() => handleDeleteBlock(block.id)}
-                        title="Xóa đoạn này"
+                        title={t("articleBuilder.deleteBlock")}
                         style={{
-                          background: "rgba(255, 75, 75, 0.1)",
-                          border: "1px solid rgba(255, 75, 75, 0.3)",
-                          color: "#ff4b4b",
+                          background: bui.dangerBg,
+                          border: `1px solid ${bui.dangerBorder}`,
+                          color: bui.dangerText,
                           padding: "3px 8px",
                           borderRadius: "4px",
                           cursor: "pointer",
@@ -587,8 +610,84 @@ export default function ArticleContentBuilder({ value, onChange }) {
                     </div>
                   </div>
 
-                  {/* VÙNG NHẬP NỘI DUNG (HOẶC XEM CODE RIÊNG) */}
-                  {!isCodeMode ? (
+                  {/* VÙNG NHẬP NỘI DUNG */}
+                  {block.type === "image" ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        flexWrap: "wrap",
+                        padding: "10px 12px",
+                        background: bui.inputBg,
+                        border: `1px solid ${bui.inputBorder}`,
+                        borderRadius: "6px",
+                      }}
+                    >
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          background: bui.solidBtnBg,
+                          color: bui.solidBtnText,
+                          padding: "7px 12px",
+                          borderRadius: "6px",
+                          fontFamily: MONO,
+                          fontSize: "0.76rem",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {t("createPost.uploadCoverBtn")}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleBlockImageUpload(block.id, e)}
+                          style={{ display: "none" }}
+                        />
+                      </label>
+
+                      <input
+                        type="text"
+                        value={block.content.startsWith("data:") ? "" : block.content}
+                        onChange={(e) => handleUpdateBlockContent(block.id, e.target.value)}
+                        placeholder={t("createPost.coverUrlPlaceholder")}
+                        style={{
+                          flex: 1,
+                          minWidth: "180px",
+                          padding: "7px 10px",
+                          fontFamily: MONO,
+                          fontSize: "0.8rem",
+                          color: bui.text,
+                          background: bui.subInputBg,
+                          border: `1px solid ${bui.inputBorder}`,
+                          borderRadius: "6px",
+                          outline: "none",
+                        }}
+                      />
+
+                      {block.content && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateBlockContent(block.id, "")}
+                          style={{
+                            background: bui.dangerBg,
+                            border: `1px solid ${bui.dangerBorder}`,
+                            color: bui.dangerText,
+                            borderRadius: "6px",
+                            padding: "6px 10px",
+                            fontFamily: MONO,
+                            fontSize: "0.74rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {t("createPost.removeCoverBtn")}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
                     <div>
                       <textarea
                         rows={
@@ -604,61 +703,38 @@ export default function ArticleContentBuilder({ value, onChange }) {
                         onChange={(e) => handleUpdateBlockContent(block.id, e.target.value)}
                         placeholder={
                           block.type === "h2"
-                            ? "vd: Why ESP32?"
+                            ? t("articleBuilder.placeholders.h2")
                             : block.type === "h3"
-                            ? "vd: 1. Cài đặt Driver CH340 và nạp board"
+                            ? t("articleBuilder.placeholders.h3")
                             : block.type === "p"
-                            ? "vd: Nhập nội dung đoạn văn bài viết..."
+                            ? t("articleBuilder.placeholders.p")
                             : block.type === "code"
-                            ? "vd: #include <WiFi.h>\nvoid setup() {\n  Serial.begin(115200);\n}"
+                            ? t("articleBuilder.placeholders.code")
                             : block.type === "info"
-                            ? "vd: So với Arduino Uno, ESP32 nhanh gấp 10 lần và có sẵn WiFi..."
+                            ? t("articleBuilder.placeholders.info")
                             : block.type === "quote"
-                            ? "vd: Lời khuyên: Luôn dùng nguồn 5V/2A ổn định khi bật WiFi ESP32..."
-                            : block.type === "list"
-                            ? "vd: Mỗi dòng là một mục:\nBước 1: Chuẩn bị linh kiện\nBước 2: Nối dây sơ đồ\nBước 3: Nạp code"
-                            : "Nhập mã HTML tùy chỉnh..."
+                            ? t("articleBuilder.placeholders.quote")
+                            : t("articleBuilder.placeholders.list")
                         }
                         style={{
                           width: "100%",
                           boxSizing: "border-box",
                           padding: "10px 12px",
-                          background: "#05080c",
-                          border: "1px solid rgba(255, 255, 255, 0.15)",
+                          background: bui.inputBg,
+                          border: `1px solid ${bui.inputBorder}`,
                           borderRadius: "6px",
                           color:
                             block.type === "h2"
-                              ? "#00e5ff"
+                              ? bui.accent
                               : block.type === "code"
-                              ? "#00ff88"
-                              : "#fff",
+                              ? bui.accent2
+                              : bui.text,
                           fontFamily: MONO,
                           fontSize: block.type === "h2" ? "0.92rem" : "0.82rem",
                           fontWeight: block.type === "h2" ? 700 : 400,
                           resize: "vertical",
                           lineHeight: "1.5",
-                        }}
-                      />
-                    </div>
-                  ) : (
-                    /* Chế độ xem mã code riêng của khối */
-                    <div>
-                      <textarea
-                        rows={4}
-                        readOnly
-                        value={generatedHtml}
-                        style={{
-                          width: "100%",
-                          boxSizing: "border-box",
-                          padding: "10px 12px",
-                          background: "#030609",
-                          border: "1px solid #00e5ff",
-                          borderRadius: "6px",
-                          color: "#00e5ff",
-                          fontFamily: MONO,
-                          fontSize: "0.8rem",
-                          resize: "vertical",
-                          lineHeight: "1.4",
+                          outline: "none",
                         }}
                       />
                     </div>
@@ -667,37 +743,35 @@ export default function ArticleContentBuilder({ value, onChange }) {
                   {/* GIAO DIỆN HIỂN THỊ THỰC TẾ TRÊN TRANG BÀI BÁO */}
                   <div
                     style={{
-                      background: "#f5f2ec",
-                      border: "1px solid rgba(26, 22, 18, 0.15)",
+                      background: bui.previewBg,
+                      border: `1px solid ${bui.previewBorder}`,
                       borderRadius: "10px",
-                      padding: "16px 20px",
+                      padding: isMobile ? "12px 14px" : "16px 20px",
                       minWidth: 0,
                       width: "100%",
                       boxSizing: "border-box",
-                      boxShadow: "0 2px 10px rgba(0, 0, 0, 0.12)",
-                      fontFamily: "'JetBrains Mono', monospace",
-                      color: "#1a1612",
+                      fontFamily: MONO,
+                      color: bui.previewHeading,
                     }}
                   >
                     <div
                       style={{
                         fontSize: "0.72rem",
-                        color: "#7a7068",
+                        color: bui.previewMuted,
                         marginBottom: "12px",
                         paddingBottom: "8px",
-                        borderBottom: "1px solid rgba(26, 22, 18, 0.1)",
+                        borderBottom: `1px solid ${bui.divider}`,
                         display: "flex",
                         alignItems: "center",
                         gap: "6px",
                       }}
                     >
                       <span>👁️</span>
-                      <span style={{ fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", color: "#c8410f" }}>
-                        Xem trước giao diện hiển thị trên Blog:
+                      <span style={{ fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", color: bui.accent }}>
+                        {t("articleBuilder.previewLabel")}
                       </span>
                     </div>
 
-                    {/* Vùng hiển thị trực quan */}
                     <div
                       className="block-preview-box"
                       dangerouslySetInnerHTML={{ __html: generatedHtml }}
@@ -714,78 +788,79 @@ export default function ArticleContentBuilder({ value, onChange }) {
                     display: "flex",
                     flexDirection: "column",
                     gap: "6px",
-                    borderLeft: "1px solid rgba(255, 255, 255, 0.08)",
-                    paddingLeft: "14px",
+                    borderLeft: isMobile ? "none" : `1px solid ${bui.divider}`,
+                    borderTop: isMobile ? `1px solid ${bui.divider}` : "none",
+                    paddingLeft: isMobile ? 0 : "14px",
+                    paddingTop: isMobile ? "12px" : 0,
                   }}
                 >
                   <div
                     style={{
                       fontSize: "0.7rem",
                       fontWeight: 700,
-                      color: "#7a8fa6",
+                      color: bui.textMuted,
                       textTransform: "uppercase",
                       letterSpacing: "0.04em",
                       marginBottom: "4px",
                     }}
                   >
-                    Tính năng định dạng:
+                    {t("articleBuilder.formatFeatures")}
                   </div>
 
-                  {BLOCK_TYPES.map((typeObj) => {
-                    const isSelected = block.type === typeObj.key;
-                    return (
-                      <button
-                        key={typeObj.key}
-                        type="button"
-                        onClick={() => handleChangeBlockType(block.id, typeObj.key)}
-                        title={typeObj.desc}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          padding: "7px 10px",
-                          borderRadius: "6px",
-                          fontFamily: "inherit",
-                          fontSize: "0.75rem",
-                          fontWeight: isSelected ? 800 : 500,
-                          cursor: "pointer",
-                          textAlign: "left",
-                          transition: "all 0.15s ease",
-                          background: isSelected
-                            ? typeObj.key === "h2"
-                              ? "#00e5ff"
-                              : typeObj.key === "code"
-                              ? "#00ff88"
-                              : "#1e3a5f"
-                            : "rgba(255, 255, 255, 0.03)",
-                          color: isSelected
-                            ? typeObj.key === "h2" || typeObj.key === "code"
-                              ? "#080c10"
-                              : "#fff"
-                            : "#94a3b8",
-                          border: isSelected
-                            ? typeObj.key === "h2"
-                              ? "1px solid #00e5ff"
-                              : typeObj.key === "code"
-                              ? "1px solid #00ff88"
-                              : "1px solid #00e5ff"
-                            : "1px solid rgba(255, 255, 255, 0.07)",
-                          boxShadow: isSelected
-                            ? typeObj.key === "h2"
-                              ? "0 0 10px rgba(0, 229, 255, 0.4)"
-                              : typeObj.key === "code"
-                              ? "0 0 10px rgba(0, 255, 136, 0.4)"
-                              : "none"
-                            : "none",
-                        }}
-                      >
-                        <span style={{ fontSize: "0.9rem" }}>{typeObj.icon}</span>
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {typeObj.label}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: isMobile ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)",
+                      gap: "6px",
+                    }}
+                  >
+                    {blockTypes.map((typeObj) => {
+                      const isSelected = block.type === typeObj.key;
+                      const activeBg =
+                        typeObj.key === "h2"
+                          ? bui.accent
+                          : typeObj.key === "code"
+                          ? bui.accent2
+                          : bui.solidBtnBg;
+                      const activeColor =
+                        typeObj.key === "h2"
+                          ? bui.accentText
+                          : typeObj.key === "code"
+                          ? bui.accent2Text
+                          : bui.solidBtnText;
+
+                      return (
+                        <button
+                          key={typeObj.key}
+                          type="button"
+                          onClick={() => handleChangeBlockType(block.id, typeObj.key)}
+                          title={typeObj.desc}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            padding: "7px 10px",
+                            borderRadius: "6px",
+                            fontFamily: "inherit",
+                            fontSize: "0.74rem",
+                            fontWeight: isSelected ? 800 : 600,
+                            cursor: "pointer",
+                            textAlign: "left",
+                            transition: "all 0.15s ease",
+                            background: isSelected ? activeBg : bui.btnBg,
+                            color: isSelected ? activeColor : bui.textSub,
+                            border: `1px solid ${isSelected ? activeBg : bui.btnBorder}`,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span style={{ fontSize: "0.9rem", flexShrink: 0 }}>{typeObj.icon}</span>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {typeObj.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             );
@@ -799,18 +874,18 @@ export default function ArticleContentBuilder({ value, onChange }) {
               alignItems: "center",
               gap: "10px",
               padding: "16px",
-              background: "#0d141e",
-              border: "2px dashed rgba(0, 229, 255, 0.3)",
-              borderRadius: "8px",
+              background: bui.blockBg,
+              border: `2px dashed ${bui.accentBorder}`,
+              borderRadius: "10px",
             }}
           >
             <button
               type="button"
               onClick={() => handleAddBlock("p")}
               style={{
-                background: "linear-gradient(135deg, #00e5ff 0%, #00ff88 100%)",
+                background: bui.accent,
                 border: "none",
-                color: "#080c10",
+                color: bui.accentText,
                 fontWeight: 800,
                 fontSize: "0.86rem",
                 padding: "10px 24px",
@@ -820,166 +895,130 @@ export default function ArticleContentBuilder({ value, onChange }) {
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "8px",
-                boxShadow: "0 0 16px rgba(0, 229, 255, 0.35)",
-                transition: "transform 0.1s ease",
+                transition: "transform 0.12s ease",
               }}
               onMouseOver={(e) => (e.currentTarget.style.transform = "scale(1.02)")}
               onMouseOut={(e) => (e.currentTarget.style.transform = "scale(1)")}
             >
-              <span style={{ fontSize: "1.2rem", fontWeight: 900 }}>+</span> Thêm khối nội dung mới
+              <span style={{ fontSize: "1.2rem", fontWeight: 900 }}>+</span> {t("articleBuilder.addBlockBtn")}
             </button>
 
-            {/* Các nút bấm tắt để thêm nhanh theo loại */}
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "center" }}>
-              <span style={{ fontSize: "0.72rem", color: "#7a8fa6", alignSelf: "center" }}>
-                Thêm nhanh:
+              <span style={{ fontSize: "0.72rem", color: bui.textMuted, alignSelf: "center" }}>
+                {t("articleBuilder.quickAdd")}
               </span>
               <button
                 type="button"
                 onClick={() => handleAddBlock("h2")}
                 style={{
-                  background: "rgba(0, 229, 255, 0.1)",
-                  border: "1px solid rgba(0, 229, 255, 0.3)",
-                  color: "#00e5ff",
+                  background: bui.accentSoftBg,
+                  border: `1px solid ${bui.accentBorder}`,
+                  color: bui.accent,
                   padding: "4px 10px",
-                  borderRadius: "4px",
+                  borderRadius: "6px",
                   fontSize: "0.72rem",
+                  fontWeight: 600,
                   fontFamily: "inherit",
                   cursor: "pointer",
                 }}
               >
-                + 📑 Tiêu đề phụ (H2)
+                + 📑 {t("articleBuilder.types.h2")}
               </button>
               <button
                 type="button"
                 onClick={() => handleAddBlock("p")}
                 style={{
-                  background: "rgba(255, 255, 255, 0.05)",
-                  border: "1px solid rgba(255, 255, 255, 0.15)",
-                  color: "#e8edf2",
+                  background: bui.btnBg,
+                  border: `1px solid ${bui.btnBorder}`,
+                  color: bui.text,
                   padding: "4px 10px",
-                  borderRadius: "4px",
+                  borderRadius: "6px",
                   fontSize: "0.72rem",
+                  fontWeight: 600,
                   fontFamily: "inherit",
                   cursor: "pointer",
                 }}
               >
-                + 📝 Đoạn văn (P)
+                + 📝 {t("articleBuilder.types.p")}
               </button>
               <button
                 type="button"
                 onClick={() => handleAddBlock("code")}
                 style={{
-                  background: "rgba(0, 255, 136, 0.1)",
-                  border: "1px solid rgba(0, 255, 136, 0.3)",
-                  color: "#00ff88",
+                  background: bui.accent2SoftBg,
+                  border: `1px solid ${bui.accent2Border}`,
+                  color: bui.accent2,
                   padding: "4px 10px",
-                  borderRadius: "4px",
+                  borderRadius: "6px",
                   fontSize: "0.72rem",
+                  fontWeight: 600,
                   fontFamily: "inherit",
                   cursor: "pointer",
                 }}
               >
-                + 💻 Mã nguồn (Code)
+                + 💻 {t("articleBuilder.types.code")}
               </button>
               <button
                 type="button"
                 onClick={() => handleAddBlock("info")}
                 style={{
-                  background: "rgba(245, 158, 11, 0.1)",
-                  border: "1px solid rgba(245, 158, 11, 0.3)",
-                  color: "#f59e0b",
+                  background: bui.warnSoftBg,
+                  border: `1px solid ${bui.warnBorder}`,
+                  color: bui.warn,
                   padding: "4px 10px",
-                  borderRadius: "4px",
+                  borderRadius: "6px",
                   fontSize: "0.72rem",
+                  fontWeight: 600,
                   fontFamily: "inherit",
                   cursor: "pointer",
                 }}
               >
-                + 💡 Hộp ghi chú
+                + 💡 {t("articleBuilder.types.info")}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddBlock("image")}
+                style={{
+                  background: bui.btnBg,
+                  border: `1px solid ${bui.btnBorder}`,
+                  color: bui.text,
+                  padding: "4px 10px",
+                  borderRadius: "6px",
+                  fontSize: "0.72rem",
+                  fontWeight: 600,
+                  fontFamily: "inherit",
+                  cursor: "pointer",
+                }}
+              >
+                + 🖼️ {t("articleBuilder.types.image")}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 3. CHẾ ĐỘ 2: TOÀN BỘ MÃ HTML TỔNG (CODE VIEW) */}
-      {editorMode === "code" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: "0.76rem", color: "#7a8fa6" }}>
-              Đây là toàn bộ mã HTML được tự động sinh ra từ các khối nội dung:
-            </span>
-            <button
-              type="button"
-              onClick={handleCopyHtml}
-              style={{
-                background: copiedNotification ? "#00ff88" : "rgba(0, 229, 255, 0.15)",
-                border: "1px solid #00e5ff",
-                color: copiedNotification ? "#080c10" : "#00e5ff",
-                fontWeight: 700,
-                fontSize: "0.75rem",
-                padding: "5px 12px",
-                borderRadius: "4px",
-                fontFamily: "inherit",
-                cursor: "pointer",
-              }}
-            >
-              {copiedNotification ? "✓ Đã sao chép!" : "📋 Sao chép toàn bộ HTML"}
-            </button>
-          </div>
-
-          <textarea
-            rows={12}
-            value={compileBlocksToHtml(blocks)}
-            onChange={(e) => {
-              // Khi sửa trực tiếp trên mã HTML tổng, cập nhật đồng thời vào chuỗi value
-              onChange(e.target.value);
-            }}
-            style={{
-              width: "100%",
-              boxSizing: "border-box",
-              padding: "12px",
-              background: "#05080c",
-              border: "1px solid rgba(0, 229, 255, 0.3)",
-              borderRadius: "6px",
-              color: "#00e5ff",
-              fontFamily: MONO,
-              fontSize: "0.82rem",
-              lineHeight: "1.5",
-              resize: "vertical",
-            }}
-          />
-
-          <div style={{ fontSize: "0.72rem", color: "#7a8fa6" }}>
-            * Mẹo: Bạn có thể chuyển lại sang tab <strong>&quot;Trình dựng khối&quot;</strong> bất cứ lúc nào để tiếp tục chỉnh sửa từng đoạn trực quan.
-          </div>
-        </div>
-      )}
-
-      {/* 4. CHẾ ĐỘ 3: XEM TRƯỚC BÀI VIẾT (LIVE PREVIEW) */}
+      {/* 3. CHẾ ĐỘ 2: XEM TRƯỚC BÀI VIẾT (LIVE PREVIEW) */}
       {editorMode === "preview" && (
         <div
           style={{
-            background: "#f5f2ec",
-            border: "1px solid rgba(26, 22, 18, 0.18)",
+            background: bui.previewBg,
+            border: `1px solid ${bui.previewBorder}`,
             borderRadius: "12px",
-            padding: "36px 42px",
+            padding: isMobile ? "20px 16px" : "36px 42px",
             minHeight: "300px",
-            color: "#1a1612",
+            color: bui.previewHeading,
             lineHeight: "1.7",
-            fontFamily: "'JetBrains Mono', monospace",
-            boxShadow: "0 6px 24px rgba(0, 0, 0, 0.14)",
+            fontFamily: MONO,
           }}
         >
           <div
             style={{
               fontSize: "0.76rem",
-              color: "#c8410f",
+              color: bui.accent,
               fontWeight: 700,
               marginBottom: "24px",
               paddingBottom: "12px",
-              borderBottom: "1px solid rgba(26, 22, 18, 0.12)",
+              borderBottom: `1px solid ${bui.divider}`,
               textTransform: "uppercase",
               letterSpacing: "0.05em",
               display: "flex",
@@ -988,10 +1027,9 @@ export default function ArticleContentBuilder({ value, onChange }) {
             }}
           >
             <span>👁️</span>
-            <span>Xem trước giao diện hiển thị trên Blog (/blog/:slug):</span>
+            <span>{t("articleBuilder.previewSlugHeader")}</span>
           </div>
 
-          {/* Render HTML Content với style mô phỏng bài viết thực */}
           <div
             className="post-content-preview"
             dangerouslySetInnerHTML={{ __html: compileBlocksToHtml(blocks) }}
@@ -1002,146 +1040,158 @@ export default function ArticleContentBuilder({ value, onChange }) {
         </div>
       )}
 
-      {/* STYLES MÔ PHỎNG CHUẨN XÁC 100% GIAO DIỆN BÀI VIẾT BLOG (/blog/:slug & post-page.css) */}
+      {/* STYLES MÔ PHỎNG GIAO DIỆN BÀI VIẾT BLOG ĐỒNG BỘ THEO CHẾ ĐỘ SÁNG / TỐI */}
       <style>{`
-        .block-preview-box, .post-content-preview {
-          color: #3d3630 !important;
-          font-family: 'JetBrains Mono', monospace !important;
+        .${scopeClass} .block-preview-box,
+        .${scopeClass} .post-content-preview {
+          color: ${bui.previewText};
+          font-family: 'JetBrains Mono', monospace;
         }
 
-        .block-preview-box h2, .post-content-preview h2 {
-          font-family: 'JetBrains Mono', monospace !important;
-          font-weight: 700 !important;
-          font-size: 1.5rem !important;
-          letter-spacing: -0.02em !important;
-          color: #1a1612 !important;
-          margin: 18px 0 12px !important;
-          padding-left: 16px !important;
-          border-left: 3px solid #c8410f !important;
+        .${scopeClass} .block-preview-box h2,
+        .${scopeClass} .post-content-preview h2 {
+          font-family: 'JetBrains Mono', monospace;
+          font-weight: 700;
+          font-size: ${isMobile ? "1.2rem" : "1.5rem"};
+          letter-spacing: -0.02em;
+          color: ${bui.previewHeading};
+          margin: 18px 0 12px;
+          padding-bottom: 6px;
+          border-bottom: 2px solid ${bui.accentBorder};
         }
 
-        .block-preview-box h3, .post-content-preview h3 {
-          font-family: 'JetBrains Mono', monospace !important;
-          font-weight: 700 !important;
-          font-size: 1.1rem !important;
-          color: #1a1612 !important;
-          margin: 16px 0 10px !important;
+        .${scopeClass} .block-preview-box h3,
+        .${scopeClass} .post-content-preview h3 {
+          font-family: 'JetBrains Mono', monospace;
+          font-weight: 700;
+          font-size: ${isMobile ? "1rem" : "1.1rem"};
+          color: ${bui.previewHeading};
+          margin: 16px 0 10px;
         }
 
-        .block-preview-box p, .post-content-preview p {
-          font-family: 'JetBrains Mono', monospace !important;
-          font-size: 0.92rem !important;
-          color: #3d3630 !important;
-          line-height: 1.85 !important;
-          margin-bottom: 14px !important;
+        .${scopeClass} .block-preview-box p,
+        .${scopeClass} .post-content-preview p {
+          font-family: 'JetBrains Mono', monospace;
+          font-size: ${isMobile ? "0.86rem" : "0.92rem"};
+          color: ${bui.previewText};
+          line-height: 1.85;
+          margin-bottom: 14px;
         }
 
-        .block-preview-box ul, .post-content-preview ul,
-        .block-preview-box ol, .post-content-preview ol {
-          padding-left: 24px !important;
-          margin-bottom: 16px !important;
+        .${scopeClass} .block-preview-box ul,
+        .${scopeClass} .post-content-preview ul,
+        .${scopeClass} .block-preview-box ol,
+        .${scopeClass} .post-content-preview ol {
+          padding-left: 24px;
+          margin-bottom: 16px;
         }
 
-        .block-preview-box li, .post-content-preview li {
-          font-family: 'JetBrains Mono', monospace !important;
-          font-size: 0.92rem !important;
-          color: #3d3630 !important;
-          line-height: 1.75 !important;
-          margin-bottom: 6px !important;
+        .${scopeClass} .block-preview-box li,
+        .${scopeClass} .post-content-preview li {
+          font-family: 'JetBrains Mono', monospace;
+          font-size: ${isMobile ? "0.86rem" : "0.92rem"};
+          color: ${bui.previewText};
+          line-height: 1.75;
+          margin-bottom: 6px;
         }
 
-        /* Inline code */
-        .block-preview-box code, .post-content-preview code {
-          font-family: 'JetBrains Mono', monospace !important;
-          background: #ede9e0 !important;
-          border: 1px solid rgba(26, 22, 18, 0.1) !important;
-          border-radius: 5px !important;
-          padding: 2px 8px !important;
-          font-size: 0.84rem !important;
-          color: #c8410f !important;
+        .${scopeClass} .block-preview-box code,
+        .${scopeClass} .post-content-preview code {
+          font-family: 'JetBrains Mono', monospace;
+          background: ${bui.previewInlineCodeBg};
+          border: 1px solid ${bui.previewBorder};
+          border-radius: 5px;
+          padding: 2px 8px;
+          font-size: 0.84rem;
+          color: ${bui.accent};
         }
 
-        /* Preformatted Code Block */
-        .block-preview-box pre, .post-content-preview pre {
-          background: #1a1612 !important;
-          border-radius: 14px !important;
-          padding: 20px 24px !important;
-          margin: 18px 0 !important;
-          border: 1px solid rgba(255, 255, 255, 0.08) !important;
-          overflow-x: auto !important;
+        .${scopeClass} .block-preview-box pre,
+        .${scopeClass} .post-content-preview pre {
+          background: ${bui.previewPreBg};
+          border-radius: 14px;
+          padding: 18px 20px;
+          margin: 18px 0;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          overflow-x: auto;
         }
 
-        .block-preview-box pre code, .post-content-preview pre code {
-          background: none !important;
-          border: none !important;
-          padding: 0 !important;
-          color: #e8e0d5 !important;
-          font-size: 0.85rem !important;
-          line-height: 1.7 !important;
+        .${scopeClass} .block-preview-box pre code,
+        .${scopeClass} .post-content-preview pre code {
+          background: none;
+          border: none;
+          padding: 0;
+          color: var(--code-text);
+          font-size: 0.84rem;
+          line-height: 1.7;
         }
 
-        /* Blockquote */
-        .block-preview-box blockquote, .post-content-preview blockquote {
-          border-left: 3px solid #1a6b4a !important;
-          padding: 14px 18px !important;
-          margin: 18px 0 !important;
-          background: rgba(26, 107, 74, 0.06) !important;
-          border-radius: 0 10px 10px 0 !important;
+        .${scopeClass} .block-preview-box blockquote,
+        .${scopeClass} .post-content-preview blockquote {
+          border: 1px solid ${bui.previewQuoteBorder};
+          padding: 14px 18px;
+          margin: 18px 0;
+          background: ${bui.previewQuoteBg};
+          border-radius: 12px;
         }
 
-        .block-preview-box blockquote p, .post-content-preview blockquote p {
-          color: #3d3630 !important;
-          font-style: italic !important;
-          margin: 0 !important;
+        .${scopeClass} .block-preview-box blockquote p,
+        .${scopeClass} .post-content-preview blockquote p {
+          color: ${bui.previewText};
+          font-style: italic;
+          margin: 0;
         }
 
-        /* Info box */
-        .block-preview-box .info-box, .post-content-preview .info-box {
-          background: rgba(37, 99, 168, 0.06) !important;
-          border: 1px solid rgba(37, 99, 168, 0.2) !important;
-          border-left: 4px solid #2563a8 !important;
-          border-radius: 14px !important;
-          padding: 16px 20px !important;
-          margin: 18px 0 !important;
-          display: flex !important;
-          gap: 14px !important;
-          align-items: flex-start !important;
+        .${scopeClass} .block-preview-box .info-box,
+        .${scopeClass} .post-content-preview .info-box {
+          background: ${bui.previewInfoBg};
+          border: 1px solid ${bui.previewInfoBorder};
+          border-radius: 14px;
+          padding: 16px 20px;
+          margin: 18px 0;
+          display: flex;
+          gap: 14px;
+          align-items: flex-start;
         }
 
-        .block-preview-box .info-box .icon, .post-content-preview .info-box .icon {
-          font-size: 1.3rem !important;
-          flex-shrink: 0 !important;
-          margin-top: 2px !important;
+        .${scopeClass} .block-preview-box .info-box .icon,
+        .${scopeClass} .post-content-preview .info-box .icon {
+          font-size: 1.3rem;
+          flex-shrink: 0;
+          margin-top: 2px;
         }
 
-        .block-preview-box .info-box p, .post-content-preview .info-box p {
-          margin: 0 !important;
-          font-size: 0.88rem !important;
-          color: #3d3630 !important;
-          line-height: 1.7 !important;
-          display: block !important;
+        .${scopeClass} .block-preview-box .info-box p,
+        .${scopeClass} .post-content-preview .info-box p {
+          margin: 0;
+          font-size: 0.88rem;
+          color: ${bui.previewText};
+          line-height: 1.7;
+          display: block;
         }
 
-        /* Figures & Images */
-        .block-preview-box figure, .post-content-preview figure {
-          margin: 18px 0 !important;
-          text-align: center !important;
+        .${scopeClass} .block-preview-box figure,
+        .${scopeClass} .post-content-preview figure {
+          margin: 18px 0;
+          text-align: center;
         }
 
-        .block-preview-box figure img, .post-content-preview figure img {
-          max-width: 100% !important;
-          max-height: 420px !important;
-          border-radius: 12px !important;
-          border: 1px solid rgba(26, 22, 18, 0.1) !important;
-          object-fit: contain !important;
-          background: #ede9e0 !important;
+        .${scopeClass} .block-preview-box figure img,
+        .${scopeClass} .post-content-preview figure img {
+          max-width: 100%;
+          max-height: 420px;
+          border-radius: 12px;
+          border: 1px solid ${bui.previewBorder};
+          object-fit: contain;
+          background: ${bui.previewInlineCodeBg};
         }
 
-        .block-preview-box figcaption, .post-content-preview figcaption {
-          font-size: 0.78rem !important;
-          color: #7a7068 !important;
-          margin-top: 6px !important;
-          font-style: italic !important;
+        .${scopeClass} .block-preview-box figcaption,
+        .${scopeClass} .post-content-preview figcaption {
+          font-size: 0.78rem;
+          color: ${bui.previewMuted};
+          margin-top: 6px;
+          font-style: italic;
         }
       `}</style>
     </div>

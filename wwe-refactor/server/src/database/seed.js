@@ -1,6 +1,8 @@
 /**
  * Seed data for the storefront catalogue — used by seedMongoDB() to populate MongoDB Atlas.
  */
+import { COMPONENT_ARTICLES } from "./componentArticles.js";
+import { PROJECT_ARTICLES } from "./projectArticles.js";
 
 export const CATEGORIES = [
   {
@@ -29,6 +31,7 @@ export const PRODUCTS = [
     brand: "Espressif",
     specs: "Dual-core Wi-Fi + BT 5.0, 8MB PSRAM, USB-C",
     img: "/assets/products/ESP32-S3-DevKitC-1.png",
+    costPrice: 120000,
     price: 185000,
     oldPrice: 210000,
     badge: "hot",
@@ -41,6 +44,7 @@ export const PRODUCTS = [
     brand: "Omnivision",
     specs: "640×480 resolution, I2C interface",
     img: "/assets/products/Camera OV7670 Module.png",
+    costPrice: 40000,
     price: 65000,
     oldPrice: 85000,
     badge: "sale",
@@ -53,6 +57,7 @@ export const PRODUCTS = [
     brand: "Espressif",
     specs: "Wi-Fi 802.11 b/g/n, 80MHz, 4MB Flash",
     img: "/assets/products/ESP8266 NodeMCU v3.jpg",
+    costPrice: 34000,
     price: 55000,
     oldPrice: 70000,
     badge: "sale",
@@ -65,6 +70,7 @@ export const PRODUCTS = [
     brand: "TTGO",
     specs: '868/915 MHz LoRa, OLED 0.96", ESP32',
     img: "/assets/products/LoRa32 SX1276 Module.png",
+    costPrice: 140000,
     price: 210000,
     oldPrice: null,
     badge: "hot",
@@ -77,6 +83,7 @@ export const PRODUCTS = [
     brand: "Generic",
     specs: "Lithium battery protection with balance",
     img: "/assets/products/BMS 3S 40A Module.png",
+    costPrice: 25000,
     price: 42000,
     oldPrice: null,
     badge: null,
@@ -89,6 +96,7 @@ export const PRODUCTS = [
     brand: "Arduino",
     specs: "ATMega4809, 20MHz, 48KB Flash",
     img: "/assets/products/Arduino Nano Every.png",
+    costPrice: 165000,
     price: 245000,
     oldPrice: null,
     badge: null,
@@ -101,6 +109,7 @@ export const PRODUCTS = [
     brand: "Tower Pro",
     specs: "11 kg/cm torque, 360° rotation, metal gear",
     img: "/assets/products/MG996R Servo Motor.png",
+    costPrice: 46000,
     price: 75000,
     oldPrice: 95000,
     badge: "sale",
@@ -113,6 +122,7 @@ export const PRODUCTS = [
     brand: "Generic",
     specs: "1.8° step angle, 2A, 59 N·cm holding torque",
     img: "/assets/products/NEMA 17 Stepper Motor.png",
+    costPrice: 92000,
     price: 145000,
     oldPrice: null,
     badge: null,
@@ -125,6 +135,7 @@ export const PRODUCTS = [
     brand: "Waveshare",
     specs: "128×64 px, I2C/SPI, 3.3–5V",
     img: "/assets/products/OLED 1.3 SH1106.png",
+    costPrice: 22000,
     price: 38000,
     oldPrice: 50000,
     badge: "sale",
@@ -137,6 +148,7 @@ export const PRODUCTS = [
     brand: "Ilitek",
     specs: "240×320 px, SPI, touch, SD slot",
     img: "/assets/products/TFT 2.4 ILI9341.png",
+    costPrice: 55000,
     price: 89000,
     oldPrice: null,
     badge: "hot",
@@ -149,6 +161,7 @@ export const PRODUCTS = [
     brand: "Good Display",
     specs: "296×128 px, ultra-low power, SPI",
     img: "/assets/products/E-Paper 2.9 HAT.png",
+    costPrice: 125000,
     price: 185000,
     oldPrice: null,
     badge: null,
@@ -161,6 +174,7 @@ export const PRODUCTS = [
     brand: "HD44780",
     specs: "16 columns × 2 rows, backlight, I2C backpack",
     img: "/assets/products/LCD 16x2 with I2C.png",
+    costPrice: 17000,
     price: 28000,
     oldPrice: 35000,
     badge: "sale",
@@ -173,6 +187,7 @@ export const PRODUCTS = [
     brand: "Saleae",
     specs: "24MHz sampling, USB, compatible with Logic 2",
     img: "/assets/products/Logic Analyzer 8CH.png",
+    costPrice: 210000,
     price: 320000,
     oldPrice: 390000,
     badge: "sale",
@@ -185,6 +200,7 @@ export const PRODUCTS = [
     brand: "UNI-T",
     specs: "True RMS, 22000 counts, auto range",
     img: "/assets/products/UT61E Digital Multimeter.png",
+    costPrice: 410000,
     price: 580000,
     oldPrice: null,
     badge: "hot",
@@ -197,6 +213,7 @@ export const PRODUCTS = [
     brand: "RIDEN",
     specs: "60V 6A, constant Quantumage/current, LCD",
     img: "/assets/products/RD6006 Power Supply Module.png",
+    costPrice: 530000,
     price: 750000,
     oldPrice: null,
     badge: null,
@@ -209,12 +226,21 @@ export const PRODUCTS = [
     brand: "Quick",
     specs: "200–480°C, digital display, adjustable airflow",
     img: "/assets/products/858D Hot Air Rework.png",
+    costPrice: 340000,
     price: 490000,
     oldPrice: 550000,
     badge: "sale",
     stock: 14,
   },
 ];
+
+export function resolveSeedCostPrice(slug, price = 0) {
+  const found = PRODUCTS.find((p) => p.slug === slug);
+  if (found && typeof found.costPrice === "number" && found.costPrice > 0) {
+    return found.costPrice;
+  }
+  return Math.max(0, Math.round((Number(price) || 0) * 0.65));
+}
 
 /*
  * Articles: the 6 fully-written ones carried over from post.html, plus the 5
@@ -899,4 +925,8 @@ for (int t = 0; t &lt;= moveTime; t += 20) {
       <blockquote><p>Rule of thumb: if a build needs a datasheet you haven't read, it's not a beginner project — it's a resume project. Give yourself the easy one first.</p></blockquote>
     `,
   },
+  ...COMPONENT_ARTICLES,
+  ...PROJECT_ARTICLES,
 ];
+
+

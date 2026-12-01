@@ -14,7 +14,6 @@ export default function AdminLoginPage() {
 
   useEffect(() => {
     document.title = "Dev/Admin Login - VoltCore";
-    // Kiểm tra xem đã đăng nhập admin chưa
     api("/api/admin/me").then((res) => {
       if (res.ok && res.data.loggedIn) {
         navigate("/admin");
@@ -56,12 +55,32 @@ export default function AdminLoginPage() {
     }
   };
 
+  const ui = {
+    pageBg: "var(--bg)",
+    text: "var(--text)",
+    muted: "var(--text-muted)",
+    cardBg: "var(--card-bg)",
+    cardBorder: "1px solid var(--border-strong)",
+    cardShadow: "var(--shadow-card-hover)",
+    accent: "var(--accent)",
+    accentBar: "linear-gradient(90deg, var(--accent), var(--green))",
+    badgeBg: "var(--status-ok-bg)",
+    badgeBorder: "1px solid var(--status-ok-border)",
+    badgeText: "var(--green)",
+    inputBg: "var(--input-bg)",
+    inputBorder: "1px solid var(--border-strong)",
+    inputText: "var(--text)",
+    btnBg: "var(--accent)",
+    btnText: "var(--accent-contrast)",
+    divider: "1px solid var(--border)",
+  };
+
   return (
-    <div
+    <main
       style={{
         minHeight: "100vh",
-        background: "radial-gradient(ellipse at top, #0f1c2e 0%, #080c10 100%)",
-        color: "#e8edf2",
+        background: ui.pageBg,
+        color: ui.text,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -74,16 +93,15 @@ export default function AdminLoginPage() {
         style={{
           width: "100%",
           maxWidth: "460px",
-          background: "linear-gradient(145deg, #0e1520, #141f2d)",
-          border: "1px solid rgba(0, 229, 255, 0.25)",
+          background: ui.cardBg,
+          border: ui.cardBorder,
           borderRadius: "18px",
           padding: "36px 30px",
-          boxShadow: "0 12px 40px rgba(0, 229, 255, 0.08), 0 0 20px rgba(0,0,0,0.6)",
+          boxShadow: ui.cardShadow,
           position: "relative",
           overflow: "hidden",
         }}
       >
-        {/* Top Accent Line */}
         <div
           style={{
             position: "absolute",
@@ -91,7 +109,7 @@ export default function AdminLoginPage() {
             left: 0,
             right: 0,
             height: "3px",
-            background: "linear-gradient(90deg, #00e5ff, #00ff88)",
+            background: ui.accentBar,
           }}
         />
 
@@ -102,12 +120,13 @@ export default function AdminLoginPage() {
               alignItems: "center",
               gap: "8px",
               padding: "4px 12px",
-              background: "rgba(0, 255, 136, 0.08)",
-              border: "1px solid rgba(0, 255, 136, 0.3)",
+              background: ui.badgeBg,
+              border: ui.badgeBorder,
               borderRadius: "20px",
               fontSize: "0.74rem",
-              color: "#00ff88",
+              color: ui.badgeText,
               marginBottom: "12px",
+              fontWeight: 700,
             }}
           >
             <span
@@ -115,24 +134,24 @@ export default function AdminLoginPage() {
                 width: 8,
                 height: 8,
                 borderRadius: "50%",
-                background: "#00ff88",
-                boxShadow: "0 0 8px #00ff88",
+                background: ui.badgeText,
               }}
             />
             DEV / ADMIN PORTAL
           </div>
 
-          <h1 style={{ fontSize: "1.6rem", fontWeight: 700, margin: "6px 0 8px" }}>
-            VoltCore <span style={{ color: "#00e5ff" }}>Console</span>
+          <h1 style={{ fontSize: "1.6rem", fontWeight: 700, margin: "6px 0 8px", color: ui.text }}>
+            VoltCore <span style={{ color: ui.accent }}>Console</span>
           </h1>
-          <p style={{ fontSize: "0.82rem", color: "#7a8fa6" }}>
-            Trang đăng nhập dành riêng cho Lập trình viên & Quản trị viên
+          <p style={{ fontSize: "0.82rem", color: ui.muted }}>
+            Trang đăng nhập dành riêng cho Lập trình viên &amp; Quản trị viên
           </p>
         </div>
 
         {alertMsg && (
           <div
             className={`alert ${alertType}`}
+            role="alert"
             style={{ marginBottom: "18px", fontSize: "0.82rem" }}
           >
             {alertMsg}
@@ -142,32 +161,34 @@ export default function AdminLoginPage() {
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: "16px" }}>
             <label
+              htmlFor="admin-username"
               style={{
                 display: "block",
                 fontSize: "0.78rem",
-                color: "#7a8fa6",
+                color: ui.muted,
                 marginBottom: "6px",
                 textTransform: "uppercase",
                 letterSpacing: "0.05em",
               }}
             >
-              Admin Username
+              Admin Username / Email
             </label>
             <input
+              id="admin-username"
               type="text"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Username"
+              placeholder="nhập tài khoản vào đây"
               style={{
                 width: "100%",
                 padding: "12px 14px",
-                background: "#090d13",
-                border: "1px solid rgba(0, 229, 255, 0.2)",
+                background: ui.inputBg,
+                border: ui.inputBorder,
                 borderRadius: "8px",
-                color: "#00e5ff",
+                color: ui.inputText,
                 fontSize: "0.9rem",
                 fontFamily: "inherit",
-                outline: "none",
                 boxSizing: "border-box",
               }}
               required
@@ -176,10 +197,11 @@ export default function AdminLoginPage() {
 
           <div style={{ marginBottom: "26px" }}>
             <label
+              htmlFor="admin-password"
               style={{
                 display: "block",
                 fontSize: "0.78rem",
-                color: "#7a8fa6",
+                color: ui.muted,
                 marginBottom: "6px",
                 textTransform: "uppercase",
                 letterSpacing: "0.05em",
@@ -188,20 +210,21 @@ export default function AdminLoginPage() {
               Admin Password
             </label>
             <input
+              id="admin-password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               style={{
                 width: "100%",
                 padding: "12px 14px",
-                background: "#090d13",
-                border: "1px solid rgba(0, 229, 255, 0.2)",
+                background: ui.inputBg,
+                border: ui.inputBorder,
                 borderRadius: "8px",
-                color: "#00e5ff",
+                color: ui.inputText,
                 fontSize: "0.9rem",
                 fontFamily: "inherit",
-                outline: "none",
                 boxSizing: "border-box",
               }}
               required
@@ -214,10 +237,10 @@ export default function AdminLoginPage() {
             style={{
               width: "100%",
               padding: "13px",
-              background: "linear-gradient(90deg, #00e5ff, #00ff88)",
+              background: ui.btnBg,
               border: "none",
               borderRadius: "10px",
-              color: "#080c10",
+              color: ui.btnText,
               fontWeight: 800,
               fontSize: "0.9rem",
               fontFamily: "inherit",
@@ -235,21 +258,19 @@ export default function AdminLoginPage() {
             marginTop: "24px",
             textAlign: "center",
             fontSize: "0.75rem",
-            color: "#7a8fa6",
-            borderTop: "1px solid rgba(255,255,255,0.06)",
+            color: ui.muted,
+            borderTop: ui.divider,
             paddingTop: "16px",
           }}
         >
           <Link
             to="/"
-            style={{ color: "#7a8fa6", textDecoration: "none", transition: "color 0.2s" }}
-            onMouseEnter={(e) => (e.target.style.color = "#00e5ff")}
-            onMouseLeave={(e) => (e.target.style.color = "#7a8fa6")}
+            style={{ color: ui.accent, textDecoration: "none", fontWeight: 600 }}
           >
             ← Quay lại trang chủ VoltCore
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

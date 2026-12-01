@@ -51,6 +51,16 @@ export function usePageStylesheets(hrefs) {
       return l
     })
 
+    // Đảm bảo bộ stylesheet Sáng/Tối (/styles/theme.css) và Điện thoại (/styles/mobile.css) luôn nằm cuối <head>
+    const themeLink = document.getElementById('voltcore-theme-stylesheet')
+    if (themeLink) {
+      document.head.appendChild(themeLink)
+    }
+    const mobileLink = document.getElementById('voltcore-mobile-stylesheet')
+    if (mobileLink) {
+      document.head.appendChild(mobileLink)
+    }
+
     return () => {
       alive = false
       links.forEach((l) => l.remove())

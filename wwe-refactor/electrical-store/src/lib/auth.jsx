@@ -5,21 +5,25 @@ import { api } from './api.js'
 
 const AuthContext = createContext(null)
 
-/**
- * Replaces the missing js/auth-nav.js: fetches /api/me once for the whole app.
- */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  // ready only after the initial /api/auth/me check has settled — pages that
-  // need auth (e.g. /account) must not redirect on a hard reload before this.
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    api('/api/auth/me').then((res) => {
-      if (res.ok && res.data.loggedIn) {
-        setUser({ username: res.data.username, email: res.data.email })
-      }
-    }).catch(() => {}).finally(() => setReady(true))
+    api('/api/auth/me')
+      .then((res) => {
+        if (res.ok && res.data?.loggedIn) {
+          setUser({
+            id: res.data.id || null,
+            username: res.data.username,
+            email: res.data.email,
+            role: res.data.role || 'customer',
+            avatar: res.data.avatar || '',
+          })
+        }
+      })
+      .catch(() => {})
+      .finally(() => setReady(true))
   }, [])
 
   const logout = async () => {

@@ -1,3 +1,4 @@
+@layer page {
 /* Ported verbatim from the inline <style> block in the original shop.html.
    Loaded per-route together with css/style.css (which shop.html also loaded). */
 
@@ -9,10 +10,11 @@
   border-bottom: 1px solid var(--border);
 }
 .shop-hero h1 {
-  font-family: "Syne", sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: clamp(2rem, 5vw, 3.4rem);
   font-weight: 800;
   line-height: 1.1;
+  letter-spacing: -0.03em;
   margin-bottom: 10px;
 }
 .shop-hero h1 span {
@@ -132,9 +134,10 @@
   justify-content: space-between;
 }
 .cart-header h2 {
-  font-family: "Syne", sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-weight: 800;
   font-size: 1.25rem;
+  letter-spacing: -0.02em;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -287,7 +290,7 @@
   font-size: 0.88rem;
 }
 .cart-subtotal span:last-child {
-  font-family: "Syne", sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-weight: 800;
   font-size: 1.3rem;
   color: var(--accent);
@@ -299,12 +302,12 @@
   color: #000;
   border: none;
   border-radius: 12px;
-  font-family: "Syne", sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-weight: 800;
   font-size: 1rem;
   cursor: pointer;
   transition: all 0.2s;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.01em;
 }
 .checkout-btn:hover {
   box-shadow: 0 8px 32px rgba(0, 229, 255, 0.35);
@@ -364,4 +367,5 @@
 }
 .add-btn.pulse {
   animation: addPulse 0.3s ease;
+}
 }
