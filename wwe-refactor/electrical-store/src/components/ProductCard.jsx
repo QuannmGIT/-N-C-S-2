@@ -8,7 +8,7 @@ import { useTheme } from "../lib/theme.jsx";
 import { useDevice } from "../lib/device.jsx";
 import { withImageWidth } from "../lib/imageOptimize.js";
 
-const MONO = "'JetBrains Mono', 'Fira Code', monospace";
+const MONO = "'JetBrains Mono', monospace";
 
 const PRODUCT_FALLBACK_MAP = {
   // DB Canonical Slugs

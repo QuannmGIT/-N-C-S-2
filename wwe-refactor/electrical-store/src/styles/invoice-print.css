@@ -1,0 +1,516 @@
+/* ==========================================================================
+   VoltCore Electronics — Dedicated A4 Commercial Invoice Print Stylesheet
+   ========================================================================== */
+
+/* Ẩn hoàn toàn biểu mẫu in trên màn hình hiển thị thông thường */
+#vc-printable-invoice-portal {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 11mm 13mm 12mm 13mm;
+}
+
+@media print {
+  /* Reset nền trắng tuyệt đối, bất chấp trang web đang ở Dark Mode hay Light Mode */
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 10pt !important;
+    line-height: 1.42 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Ẩn toàn bộ ứng dụng web (#root, Navbar, MobileBottomNav, Footer, Modal, Toast...) */
+  body > *:not(#vc-printable-invoice-portal) {
+    display: none !important;
+  }
+
+  #vc-printable-invoice-portal {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+  }
+
+  #vc-printable-invoice-portal * {
+    font-family: Arial, Helvetica, sans-serif !important;
+  }
+
+  .vc-print-sheet {
+    width: 100%;
+    max-width: 100%;
+    margin: 0 auto;
+    color: #0f172a;
+    background: #ffffff;
+    box-sizing: border-box;
+  }
+
+  /* 1. HEADER ĐƠN VỊ BÁN HÀNG & TIÊU ĐỀ HÓA ĐƠN */
+  .vc-print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #0f172a;
+    margin-bottom: 14px;
+  }
+
+  .vc-print-brand {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+  }
+
+  .vc-print-logo-box {
+    width: 38px;
+    height: 38px;
+    border: 1.5px solid #0f172a;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px;
+    box-sizing: border-box;
+    background: #0f172a !important;
+    flex-shrink: 0;
+  }
+
+  .vc-print-logo-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: brightness(0) invert(1);
+  }
+
+  .vc-print-company-name {
+    font-size: 13.5pt;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    color: #0f172a;
+    margin: 0 0 2px 0;
+    line-height: 1.15;
+  }
+
+  .vc-print-company-sub {
+    font-size: 8.5pt;
+    font-weight: 600;
+    color: #334155;
+    margin: 0 0 4px 0;
+  }
+
+  .vc-print-company-meta {
+    font-size: 8.2pt;
+    color: #475569;
+    line-height: 1.45;
+  }
+
+  .vc-print-doc-box {
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .vc-print-doc-title {
+    font-size: 14pt;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: 0.02em;
+    margin: 0;
+    text-transform: uppercase;
+  }
+
+  .vc-print-doc-subtitle {
+    font-size: 8.2pt;
+    color: #475569;
+    font-weight: 600;
+    margin: 2px 0 6px 0;
+  }
+
+  .vc-print-code-pill {
+    display: inline-block;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-variant-numeric: tabular-nums;
+    font-size: 10pt;
+    font-weight: 800;
+    color: #0f172a;
+    background: #f1f5f9 !important;
+    border: 1px solid #94a3b8;
+    border-radius: 4px;
+    padding: 3px 9px;
+    margin-bottom: 4px;
+  }
+
+  .vc-print-doc-date {
+    font-size: 8.3pt;
+    color: #334155;
+  }
+
+  /* 2. KHỐI THÔNG TIN 2 CỘT: KHÁCH HÀNG & THANH TOÁN */
+  .vc-print-info-grid {
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .vc-print-panel {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 9px 12px;
+    background: #f8fafc !important;
+    break-inside: avoid;
+  }
+
+  .vc-print-panel-title {
+    font-size: 8.2pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #0f172a;
+    border-bottom: 1px solid #cbd5e1;
+    padding-bottom: 4px;
+    margin: 0 0 7px 0;
+  }
+
+  .vc-print-kv {
+    display: grid;
+    grid-template-columns: 102px 1fr;
+    gap: 4px 8px;
+    font-size: 8.8pt;
+    margin-bottom: 3.5px;
+    align-items: baseline;
+  }
+
+  .vc-print-kv:last-child {
+    margin-bottom: 0;
+  }
+
+  .vc-print-kv-label {
+    color: #475569;
+    font-weight: 600;
+  }
+
+  .vc-print-kv-val {
+    color: #0f172a;
+    font-weight: 400;
+    word-break: break-word;
+  }
+
+  .vc-print-kv-val strong {
+    font-weight: 700;
+  }
+
+  .vc-print-status-badge {
+    display: inline-block;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 8pt;
+    font-weight: 800;
+    padding: 1.5px 7px;
+    border-radius: 3px;
+    letter-spacing: 0.02em;
+  }
+
+  .vc-print-status-badge.is-paid {
+    color: #166534 !important;
+    background: #dcfce7 !important;
+    border: 1px solid #16a34a !important;
+  }
+
+  .vc-print-status-badge.is-unpaid {
+    color: #9a3412 !important;
+    background: #ffedd5 !important;
+    border: 1px solid #ea580c !important;
+  }
+
+  .vc-print-status-badge.is-cancelled {
+    color: #991b1b !important;
+    background: #fee2e2 !important;
+    border: 1px solid #dc2626 !important;
+  }
+
+  /* 3. BẢNG KÊ CHI TIẾT LINH KIỆN */
+  .vc-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+    font-size: 9pt;
+  }
+
+  .vc-print-table thead {
+    display: table-header-group;
+  }
+
+  .vc-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .vc-print-table th {
+    background: #0f172a !important;
+    color: #ffffff !important;
+    font-weight: 700;
+    font-size: 8.3pt;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 7px 8px;
+    border: 1px solid #0f172a;
+  }
+
+  .vc-print-table td {
+    padding: 7px 8px;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+    vertical-align: top;
+  }
+
+  .vc-print-table tbody tr:nth-child(even) td {
+    background: #f8fafc !important;
+  }
+
+  .vc-print-col-center {
+    text-align: center;
+  }
+
+  .vc-print-col-right {
+    text-align: right;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .vc-print-item-name {
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+  }
+
+  .vc-print-item-sub {
+    font-size: 7.8pt;
+    color: #475569;
+    margin-top: 2px;
+  }
+
+  /* 4. TỔNG HỢP TÀI CHÍNH & SỐ TIỀN BẰNG CHỮ */
+  .vc-print-summary-wrap {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 14px;
+    align-items: start;
+    margin-bottom: 14px;
+    break-inside: avoid;
+  }
+
+  .vc-print-left-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .vc-print-words-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 11px;
+    background: #f8fafc !important;
+    font-size: 8.8pt;
+  }
+
+  .vc-print-words-label {
+    font-size: 7.8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #475569;
+    margin-bottom: 2px;
+  }
+
+  .vc-print-words-text {
+    font-weight: 700;
+    font-style: italic;
+    color: #0f172a;
+  }
+
+  .vc-print-unpaid-qr-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px dashed #64748b;
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 8pt;
+  }
+
+  .vc-print-unpaid-qr-box img {
+    width: 74px;
+    height: 74px;
+    object-fit: contain;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: #ffffff;
+    flex-shrink: 0;
+  }
+
+  .vc-print-totals-box {
+    border: 1.5px solid #0f172a;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .vc-print-total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 5.5px 10px;
+    font-size: 8.8pt;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .vc-print-total-row:last-child {
+    border-bottom: none;
+  }
+
+  .vc-print-total-row .val {
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+
+  .vc-print-total-row.is-grand {
+    background: #0f172a !important;
+    color: #ffffff !important;
+    font-size: 10.2pt;
+    font-weight: 800;
+    padding: 7.5px 10px;
+  }
+
+  .vc-print-total-row.is-grand .val {
+    font-weight: 800;
+    font-size: 10.8pt;
+  }
+
+  .vc-print-total-row.is-balance {
+    background: #f1f5f9 !important;
+    font-size: 8.5pt;
+    font-weight: 700;
+  }
+
+  /* 5. CHÍNH SÁCH BẢO HÀNH & CHỮ KÝ XÁC NHẬN */
+  .vc-print-warranty-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 11px;
+    margin-bottom: 14px;
+    font-size: 8pt;
+    color: #334155;
+    break-inside: avoid;
+  }
+
+  .vc-print-warranty-title {
+    font-weight: 800;
+    color: #0f172a;
+    text-transform: uppercase;
+    font-size: 8pt;
+    margin-bottom: 3px;
+  }
+
+  .vc-print-warranty-list {
+    margin: 0;
+    padding-left: 16px;
+  }
+
+  .vc-print-warranty-list li {
+    margin-bottom: 1.5px;
+  }
+
+  .vc-print-signatures {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    text-align: center;
+    margin-top: 6px;
+    margin-bottom: 14px;
+    break-inside: avoid;
+  }
+
+  .vc-print-sig-role {
+    font-size: 9pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: #0f172a;
+  }
+
+  .vc-print-sig-hint {
+    font-size: 7.8pt;
+    font-style: italic;
+    color: #64748b;
+    margin-top: 1px;
+  }
+
+  .vc-print-sig-space {
+    min-height: 62px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 6px 0 4px;
+  }
+
+  .vc-print-stamp {
+    display: inline-block;
+    border: 2px solid #15803d;
+    color: #15803d !important;
+    background: #f0fdf4 !important;
+    border-radius: 5px;
+    padding: 5px 12px;
+    font-family: Arial, Helvetica, sans-serif !important;
+    transform: rotate(-3deg);
+  }
+
+  .vc-print-stamp-main {
+    font-size: 9pt;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+  }
+
+  .vc-print-stamp-sub {
+    font-size: 7pt;
+    font-weight: 700;
+    margin-top: 1px;
+  }
+
+  .vc-print-stamp.is-pending {
+    border-color: #b45309;
+    color: #b45309 !important;
+    background: #fffbeb !important;
+    transform: none;
+  }
+
+  .vc-print-sig-name {
+    font-size: 8.8pt;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  /* 6. CHÂN TRANG HÓA ĐƠN */
+  .vc-print-footer {
+    border-top: 1px solid #cbd5e1;
+    padding-top: 6px;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 7.5pt;
+    color: #64748b;
+    break-inside: avoid;
+  }
+}

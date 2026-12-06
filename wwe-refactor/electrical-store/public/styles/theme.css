@@ -227,6 +227,14 @@
   body {
     background: var(--bg);
     color: var(--text);
+    font-family: "JetBrains Mono", monospace;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
   }
 
   nav:not(.vc-mobile-bottom-nav) {

@@ -53,7 +53,7 @@
 }
 
 .vc-contact-lead {
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 1rem;
   line-height: 1.68;
   color: var(--text-sub);
@@ -194,7 +194,7 @@
 }
 
 .vc-ledger-sub {
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.85rem;
   color: var(--text-sub);
   margin-top: 4px;
@@ -259,7 +259,7 @@
   padding: 14px 24px;
   background: var(--surface);
   border-top: 1px solid var(--border2);
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.82rem;
   color: var(--text-sub);
   display: flex;
@@ -300,7 +300,7 @@
 }
 
 .vc-form-routing-line {
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.88rem;
   color: var(--text-sub);
   margin: 0;
@@ -371,7 +371,7 @@
   background: var(--input-bg);
   color: var(--text);
   caret-color: var(--accent);
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.94rem;
   line-height: 1.48;
   transition: border-color 0.16s ease-out, background-color 0.16s ease-out;
@@ -419,7 +419,7 @@
 }
 
 .vc-field-error {
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.8rem;
   color: var(--status-err);
   line-height: 1.4;
@@ -439,7 +439,7 @@
   border: 1px solid var(--border-strong);
   background: var(--input-bg);
   color: var(--text-sub);
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
@@ -507,7 +507,7 @@
 }
 
 .vc-form-privacy {
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.8rem;
   color: var(--text-muted);
   line-height: 1.5;
@@ -521,7 +521,7 @@
   border: 1px solid var(--status-err-border);
   background: var(--status-err-bg);
   color: var(--status-err);
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.86rem;
   line-height: 1.5;
 }
@@ -554,7 +554,7 @@
 }
 
 .vc-ticket-desc {
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.92rem;
   line-height: 1.62;
   color: var(--text-sub);

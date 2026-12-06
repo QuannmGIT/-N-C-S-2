@@ -1,35 +1,80 @@
-# Environment & Secret files (ẨN TUYỆT ĐỐI KHÔNG ĐƯỢC ĐẨY LÊN GITHUB)
+# ==============================================================================
+# Environment & Secret files (TUYỆT ĐỐI KHÔNG ĐẨY LÊN GITHUB)
+# ==============================================================================
 .env
 .env.*
 *.env
 !.env.example
 
-# Dependencies
+# ==============================================================================
+# AI Agents, Skills, Prompts & Local Planning Files (KHÔNG ĐẨY LÊN GITHUB)
+# ==============================================================================
+.agents/
+.codex/
+.claude/
+.cursor/
+.gemini/
+.impeccable/
+AINeedRead.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+skills-lock.json
+tasks/
+
+# ==============================================================================
+# Tài liệu báo cáo, sơ đồ & file văn phòng (KHÔNG ĐẨY LÊN GITHUB)
+# ==============================================================================
+docs/
+*.doc
+*.docx
+~$*.docx
+*.pdf
+*.drawio
+*.dbs
+*.dbs.bak
+
+# ==============================================================================
+# Các thư mục web khác / phiên bản cũ (KHÔNG ĐẨY LÊN GITHUB)
+# ==============================================================================
+NEWWEB/
+wwe/
+
+# ==============================================================================
+# Dependencies & Production Build Outputs
+# ==============================================================================
 node_modules/
 */node_modules/
 */*/node_modules/
-
-# Production build outputs
 dist/
 dist-ssr/
 build/
 
-# SQLite databases & temp data
+# ==============================================================================
+# Local Databases, Temp Data & Logs
+# ==============================================================================
 *.db
 *.db-shm
 *.db-wal
 server/data/
 data/
-
-# Logs
 logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
+yarn-error.log*
 pnpm-debug.log*
+*.local
 
-# IDE & OS files
+# ==============================================================================
+# IDE & OS Files
+# ==============================================================================
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

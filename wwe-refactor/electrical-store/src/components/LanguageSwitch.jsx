@@ -14,7 +14,7 @@ export default function LanguageSwitch({ className = '', style = {} }) {
         border: '1px solid rgba(128, 128, 128, 0.25)',
         borderRadius: '20px',
         padding: '2px',
-        fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+        fontFamily: "'JetBrains Mono', monospace",
         fontSize: '0.74rem',
         fontWeight: 700,
         letterSpacing: '0.02em',

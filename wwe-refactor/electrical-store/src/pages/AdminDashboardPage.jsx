@@ -5,6 +5,7 @@ import { vnd } from "../lib/format.js";
 import { sanitizeRichHtml } from "../lib/sanitizeHtml.js";
 import { compressImageFile } from "../lib/imageOptimize.js";
 import ArticleContentBuilder from "../components/ArticleContentBuilder.jsx";
+import ThemeSwitch from "../components/ThemeSwitch.jsx";
 
 const MONO = "'JetBrains Mono', monospace";
 
@@ -53,7 +54,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
   });
   const [revenueLoading, setRevenueLoading] = useState(false);
 
-  // Cấu hình cổng Auto-Check thanh toán VietQR (SePay / Casso / Google Apps Script)
+  // Cấu hình cổng Auto-Check thanh toán VietQR qua SePay
   const [showGatewayPanel, setShowGatewayPanel] = useState(false);
   const [paymentSettings, setPaymentSettings] = useState({
     enabled: true,
@@ -64,8 +65,6 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
     accountNo: "33669917012007",
     accountName: "NGO MINH QUAN",
     sepayApiToken: "",
-    cassoApiKey: "",
-    sheetScriptUrl: "",
     webhookSecret: "",
     hasActivePollingGateway: false,
   });
@@ -778,9 +777,10 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
       {/* 1. TOP HEADER CONSOLE */}
       <header
         style={{
-          background: "rgba(14, 21, 32, 0.9)",
+          background: "var(--nav-panel-bg)",
           backdropFilter: "blur(12px)",
-          borderBottom: "1px solid var(--border)",
+          borderBottom: "1px solid var(--border-strong)",
+          boxShadow: "var(--shadow-card)",
           padding: "14px 28px",
           display: "flex",
           justifyContent: "space-between",
@@ -799,15 +799,16 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
               height: 10,
               borderRadius: "50%",
               background: "var(--green)",
-              boxShadow: "0 0 10px var(--green)",
+              boxShadow: "0 0 8px var(--green)",
             }}
           />
-          <span style={{ fontWeight: 800, fontSize: "1.1rem", letterSpacing: "-0.02em" }}>
+          <span style={{ fontWeight: 800, fontSize: "1.1rem", letterSpacing: "-0.02em", color: "var(--text-heading)" }}>
             VOLTCORE <span style={{ color: "var(--accent)" }}>DEV_CONSOLE</span>
           </span>
           <span
             style={{
               fontSize: "0.72rem",
+              fontWeight: 700,
               background: "var(--accent-soft)",
               border: "1px solid var(--accent-border)",
               color: "var(--accent)",
@@ -819,21 +820,25 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
           </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-          <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <span style={{ fontSize: "0.8rem", color: "var(--text-sub)", fontWeight: 600 }}>
             Admin: <strong style={{ color: "var(--green)" }}>@{adminUser.username}</strong>
           </span>
+
+          <ThemeSwitch />
 
           <Link
             to="/"
             style={{
-              color: "var(--text-muted)",
+              background: "var(--subtle-bg)",
+              color: "var(--text)",
               textDecoration: "none",
               fontSize: "0.78rem",
+              fontWeight: 600,
               padding: "6px 12px",
-              border: "1px solid var(--border)",
+              border: "1px solid var(--border-strong)",
               borderRadius: "6px",
-              transition: "color 0.2s",
+              transition: "all 0.2s",
             }}
           >
             🌐 Xem trang chủ
@@ -849,7 +854,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
               borderRadius: "6px",
               fontFamily: "inherit",
               fontSize: "0.78rem",
-              fontWeight: 600,
+              fontWeight: 700,
               cursor: "pointer",
             }}
           >
@@ -923,7 +928,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
             style={{
               padding: "10px 18px",
               background: activeTab === tab.key ? "var(--surface2)" : "transparent",
-              color: activeTab === tab.key ? "var(--accent)" : "var(--text-muted)",
+              color: activeTab === tab.key ? "var(--accent)" : "var(--text-sub)",
               border: "none",
               borderBottom: activeTab === tab.key ? "2px solid var(--accent)" : "2px solid transparent",
               fontFamily: "inherit",
@@ -964,7 +969,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                       border: "1px solid rgba(0, 255, 136, 0.35)",
                       borderRadius: "12px",
                       padding: "20px 22px",
-                      boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+                      boxShadow: "var(--shadow-card)",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
@@ -988,7 +993,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                       border: "1px solid rgba(52, 211, 153, 0.45)",
                       borderRadius: "12px",
                       padding: "20px 22px",
-                      boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+                      boxShadow: "var(--shadow-card)",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
@@ -1022,7 +1027,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                       border: "1px solid var(--status-warn-border)",
                       borderRadius: "12px",
                       padding: "20px 22px",
-                      boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+                      boxShadow: "var(--shadow-card)",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
@@ -1047,7 +1052,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                       border: "1px solid var(--accent-border)",
                       borderRadius: "12px",
                       padding: "20px 22px",
-                      boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+                      boxShadow: "var(--shadow-card)",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
@@ -1071,7 +1076,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                       border: "1px solid var(--border-strong)",
                       borderRadius: "12px",
                       padding: "20px 22px",
-                      boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+                      boxShadow: "var(--shadow-card)",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
@@ -1219,7 +1224,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                   </div>
                 </div>
 
-                {/* KHUNG CẤU HÌNH ĐỐI SOÁT THANH TOÁN TỰ ĐỘNG (SEPAY / CASSO / GOOGLE APPS SCRIPT) */}
+                {/* KHUNG CẤU HÌNH ĐỐI SOÁT THANH TOÁN TỰ ĐỘNG QUA SEPAY */}
                 {showGatewayPanel && (
                   <form
                     onSubmit={handleSavePaymentSettings}
@@ -1256,7 +1261,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                         onClick={() => setShowGatewayPanel(false)}
                         style={{
                           background: "transparent",
-                          border: "1px solid rgba(255,255,255,0.15)",
+                          border: "1px solid var(--border-strong)",
                           color: "var(--text-muted)",
                           borderRadius: 6,
                           padding: "4px 10px",
@@ -1298,10 +1303,8 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             fontWeight: 700,
                           }}
                         >
-                          <option value="sepay">SePay API (Khuyên dùng cho MB Bank)</option>
-                          <option value="casso">Casso API v2</option>
-                          <option value="apps_script">Google Apps Script (Gmail / Sheet)</option>
-                          <option value="webhook_only">Chỉ nhận Webhook đẩy về</option>
+                          <option value="sepay">SePay API (Quét giao dịch tự động)</option>
+                          <option value="webhook_only">Chỉ nhận SePay Webhook đẩy về</option>
                         </select>
                       </div>
 
@@ -1320,7 +1323,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--input-bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--accent)",
                             fontFamily: MONO,
@@ -1345,7 +1348,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--input-bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: MONO,
@@ -1366,60 +1369,6 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           value={paymentSettings.sepayApiToken}
                           onChange={(e) =>
                             setPaymentSettings((prev) => ({ ...prev, sepayApiToken: e.target.value }))
-                          }
-                          style={{
-                            width: "100%",
-                            boxSizing: "border-box",
-                            padding: "9px 12px",
-                            background: "var(--input-bg)",
-                            border: "1px solid rgba(251, 191, 36, 0.35)",
-                            borderRadius: 6,
-                            color: "var(--text-heading)",
-                            fontFamily: MONO,
-                            fontSize: "0.8rem",
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    {paymentSettings.provider === "casso" && (
-                      <div>
-                        <label style={{ display: "block", fontSize: "0.74rem", color: "var(--status-warn)", marginBottom: 6 }}>
-                          Casso API Key (Lấy tại Thiết lập → API Keys trên Casso.vn — hoạt động ngay cả trên localhost)
-                        </label>
-                        <input
-                          type="password"
-                          placeholder="Dán CASSO_API_KEY của bạn vào đây..."
-                          value={paymentSettings.cassoApiKey}
-                          onChange={(e) =>
-                            setPaymentSettings((prev) => ({ ...prev, cassoApiKey: e.target.value }))
-                          }
-                          style={{
-                            width: "100%",
-                            boxSizing: "border-box",
-                            padding: "9px 12px",
-                            background: "var(--input-bg)",
-                            border: "1px solid rgba(251, 191, 36, 0.35)",
-                            borderRadius: 6,
-                            color: "var(--text-heading)",
-                            fontFamily: MONO,
-                            fontSize: "0.8rem",
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    {paymentSettings.provider === "apps_script" && (
-                      <div>
-                        <label style={{ display: "block", fontSize: "0.74rem", color: "var(--status-warn)", marginBottom: 6 }}>
-                          Google Apps Script Web App URL (Trả về JSON danh sách giao dịch MB Bank)
-                        </label>
-                        <input
-                          type="url"
-                          placeholder="https://script.google.com/macros/s/.../exec"
-                          value={paymentSettings.sheetScriptUrl}
-                          onChange={(e) =>
-                            setPaymentSettings((prev) => ({ ...prev, sheetScriptUrl: e.target.value }))
                           }
                           style={{
                             width: "100%",
@@ -1483,7 +1432,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--input-bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: MONO,
@@ -1601,8 +1550,16 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                     }}
                   >
                     <thead>
-                      <tr style={{ borderBottom: "1px solid var(--border-strong)", color: "var(--text-muted)" }}>
-                        <th style={{ padding: "10px 12px" }}>MÃ ĐƠN HÀNG</th>
+                      <tr
+                        style={{
+                          background: "var(--subtle-bg)",
+                          borderBottom: "1.5px solid var(--border-strong)",
+                          color: "var(--text-heading)",
+                          fontSize: "0.76rem",
+                          letterSpacing: "0.02em",
+                        }}
+                      >
+                        <th style={{ padding: "12px" }}>MÃ ĐƠN HÀNG</th>
                         <th style={{ padding: "10px 12px" }}>KHÁCH HÀNG</th>
                         <th style={{ padding: "10px 12px" }}>LINH KIỆN MUA</th>
                         <th style={{ padding: "10px 12px" }}>TỔNG TIỀN</th>
@@ -2003,7 +1960,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: "inherit",
@@ -2024,7 +1981,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: "inherit",
@@ -2092,7 +2049,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--green)",
                             fontFamily: "inherit",
@@ -2142,9 +2099,9 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             border:
                               Number(prodForm.stock) === 0
                                 ? "1px solid var(--status-err)"
-                                : "1px solid rgba(255,255,255,0.15)",
+                                : "1px solid var(--border-strong)",
                             borderRadius: 6,
-                            color: Number(prodForm.stock) === 0 ? "var(--status-err)" : "#fff",
+                            color: Number(prodForm.stock) === 0 ? "var(--status-err)" : "var(--text-heading)",
                             fontFamily: "inherit",
                             fontSize: "0.82rem",
                             fontWeight: 600,
@@ -2167,13 +2124,13 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                       <div
                         style={{
                           border: prodForm.img
-                            ? "1px solid rgba(0, 255, 136, 0.4)"
-                            : "2px dashed var(--accent-border)",
+                            ? "1.5px solid var(--status-ok-border)"
+                            : "1.5px dashed var(--accent-border)",
                           borderRadius: 10,
                           padding: "16px 20px",
                           background: prodForm.img
-                            ? "rgba(0, 255, 136, 0.03)"
-                            : "rgba(8, 12, 16, 0.6)",
+                            ? "var(--status-ok-bg)"
+                            : "var(--subtle-bg)",
                           display: "flex",
                           alignItems: "center",
                           gap: "20px",
@@ -2186,10 +2143,10 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             width: 76,
                             height: 76,
                             borderRadius: 8,
-                            background: "var(--bg)",
+                            background: "var(--card-solid)",
                             border: prodForm.img
-                              ? "1px solid var(--green)"
-                              : "1px dashed rgba(255,255,255,0.2)",
+                              ? "1.5px solid var(--green)"
+                              : "1px dashed var(--border-strong)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -2230,8 +2187,8 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             <label
                               htmlFor="product-image-upload"
                               style={{
-                                background: prodForm.img ? "var(--border)" : "var(--accent)",
-                                color: prodForm.img ? "var(--accent)" : "var(--bg)",
+                                background: prodForm.img ? "var(--card-solid)" : "var(--accent)",
+                                color: prodForm.img ? "var(--accent)" : "var(--accent-contrast)",
                                 border: prodForm.img ? "1px solid var(--accent)" : "none",
                                 fontWeight: 700,
                                 fontSize: "0.82rem",
@@ -2274,7 +2231,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                                 ✓ Đã chọn: {uploadedFileInfo?.name || "Ảnh hợp lệ"} ({uploadedFileInfo?.dimensions || ""} · {uploadedFileInfo?.sizeKb} KB) — Sẵn sàng lưu vào MongoDB Atlas!
                               </span>
                             ) : (
-                              <span style={{ color: "var(--text-muted)" }}>
+                              <span style={{ color: "var(--text-sub)", fontWeight: 500 }}>
                                 Hỗ trợ file ảnh JPG, PNG, WEBP từ máy tính.
                               </span>
                             )}
@@ -2297,7 +2254,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           boxSizing: "border-box",
                           padding: "9px 12px",
                           background: "var(--bg)",
-                          border: "1px solid rgba(255,255,255,0.15)",
+                          border: "1px solid var(--border-strong)",
                           borderRadius: 6,
                           color: "var(--text-heading)",
                           fontFamily: "inherit",
@@ -2348,9 +2305,11 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                     <thead>
                       <tr
                         style={{
-                          background: "rgba(0,0,0,0.4)",
-                          color: "var(--text-muted)",
-                          borderBottom: "1px solid var(--border)",
+                          background: "var(--subtle-bg)",
+                          color: "var(--text-heading)",
+                          borderBottom: "1.5px solid var(--border-strong)",
+                          fontSize: "0.76rem",
+                          letterSpacing: "0.02em",
                         }}
                       >
                         <th style={{ width: "25%", padding: "14px 16px", textAlign: "left" }}>
@@ -2402,7 +2361,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             <tr
                               key={id}
                               style={{
-                                borderBottom: "1px solid rgba(255,255,255,0.04)",
+                                borderBottom: "1px solid var(--border2)",
                                 background: isHidden ? "rgba(255, 75, 75, 0.03)" : "transparent",
                                 opacity: isHidden ? 0.75 : 1,
                               }}
@@ -2430,7 +2389,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                                     <div
                                       style={{
                                         fontWeight: 600,
-                                        color: isHidden ? "var(--text-muted)" : "#fff",
+                                        color: isHidden ? "var(--text-muted)" : "var(--text-heading)",
                                         whiteSpace: "nowrap",
                                         overflow: "hidden",
                                         textOverflow: "ellipsis",
@@ -2704,7 +2663,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           boxSizing: "border-box",
                           padding: "9px 12px",
                           background: "var(--bg)",
-                          border: "1px solid rgba(255,255,255,0.15)",
+                          border: "1px solid var(--border-strong)",
                           borderRadius: 6,
                           color: "var(--text-heading)",
                           fontFamily: "inherit",
@@ -2728,7 +2687,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: "inherit",
@@ -2766,9 +2725,9 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             border:
                               Number(editForm.stock) === 0
                                 ? "1px solid var(--status-err)"
-                                : "1px solid rgba(255,255,255,0.15)",
+                                : "1px solid var(--border-strong)",
                             borderRadius: 6,
-                            color: Number(editForm.stock) === 0 ? "var(--status-err)" : "#fff",
+                            color: Number(editForm.stock) === 0 ? "var(--status-err)" : "var(--text-heading)",
                             fontFamily: "inherit",
                             fontSize: "0.82rem",
                           }}
@@ -2834,7 +2793,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--green)",
                             fontFamily: "inherit",
@@ -2865,7 +2824,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-muted)",
                             fontFamily: "inherit",
@@ -2926,7 +2885,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           border: "1px solid var(--border-strong)",
                           borderRadius: 10,
                           padding: "14px 16px",
-                          background: "rgba(8, 12, 16, 0.5)",
+                          background: "var(--subtle-bg)",
                           display: "flex",
                           alignItems: "center",
                           gap: "16px",
@@ -2938,8 +2897,8 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             width: 64,
                             height: 64,
                             borderRadius: 8,
-                            background: "var(--bg)",
-                            border: "1px solid rgba(0, 229, 255, 0.4)",
+                            background: "var(--card-solid)",
+                            border: "1px solid var(--accent-border)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -3020,7 +2979,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           boxSizing: "border-box",
                           padding: "9px 12px",
                           background: "var(--bg)",
-                          border: "1px solid rgba(255,255,255,0.15)",
+                          border: "1px solid var(--border-strong)",
                           borderRadius: 6,
                           color: "var(--text-heading)",
                           fontFamily: "inherit",
@@ -3073,7 +3032,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           onClick={() => setEditingProduct(null)}
                           style={{
                             background: "transparent",
-                            border: "1px solid rgba(255,255,255,0.2)",
+                            border: "1px solid var(--border-strong)",
                             color: "var(--text-muted)",
                             padding: "8px 16px",
                             borderRadius: 6,
@@ -3271,7 +3230,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                         style={{
                           padding: "16px 20px",
                           borderBottom: "1px solid var(--border)",
-                          background: "rgba(0, 0, 0, 0.2)",
+                          background: "var(--surface)",
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
@@ -3282,7 +3241,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                         <div style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--accent)" }}>
                           📰 Danh sách bài viết ({filteredArticles.length} bài)
                         </div>
-                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                        <div style={{ fontSize: "0.74rem", color: "var(--text-sub)", fontWeight: 500 }}>
                           * Bấm &quot;👁️ Đọc duyệt&quot; để xem toàn bộ nội dung bài viết trước khi quyết định Duyệt hoặc Từ chối
                         </div>
                       </div>
@@ -3299,9 +3258,11 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           <thead>
                             <tr
                               style={{
-                                background: "rgba(0,0,0,0.4)",
-                                color: "var(--text-muted)",
-                                borderBottom: "1px solid var(--border)",
+                                background: "var(--subtle-bg)",
+                                color: "var(--text-heading)",
+                                borderBottom: "1.5px solid var(--border-strong)",
+                                fontSize: "0.76rem",
+                                letterSpacing: "0.02em",
                               }}
                             >
                               <th style={{ width: "30%", padding: "14px 18px", textAlign: "left" }}>
@@ -3346,7 +3307,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                                   <tr
                                     key={id}
                                     style={{
-                                      borderBottom: "1px solid rgba(255,255,255,0.04)",
+                                      borderBottom: "1px solid var(--border2)",
                                       background:
                                         status === "pending" && !isHidden
                                           ? "rgba(245, 158, 11, 0.05)"
@@ -3379,7 +3340,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                                           <div
                                             style={{
                                               fontWeight: 600,
-                                              color: isHidden ? "var(--text-muted)" : "#fff",
+                                              color: isHidden ? "var(--text-muted)" : "var(--text-heading)",
                                               whiteSpace: "nowrap",
                                               overflow: "hidden",
                                               textOverflow: "ellipsis",
@@ -3586,7 +3547,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                                           onClick={() => handleOpenEditArticle(art)}
                                           style={{
                                             background: "var(--border2)",
-                                            border: "1px solid rgba(255, 255, 255, 0.16)",
+                                            border: "1px solid var(--border-strong)",
                                             color: "var(--text-sub)",
                                             padding: "5px 9px",
                                             borderRadius: 6,
@@ -3675,7 +3636,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                       onClick={() => setReviewingArticle(null)}
                       style={{
                         background: "transparent",
-                        border: "1px solid rgba(255,255,255,0.16)",
+                        border: "1px solid var(--border-strong)",
                         color: "var(--text-sub)",
                         width: 32,
                         height: 32,
@@ -3797,7 +3758,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           boxSizing: "border-box",
                           padding: "9px 12px",
                           background: "var(--bg)",
-                          border: "1px solid rgba(255,255,255,0.15)",
+                          border: "1px solid var(--border-strong)",
                           borderRadius: 6,
                           color: "var(--text-heading)",
                           fontFamily: "inherit",
@@ -3812,7 +3773,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                         onClick={() => setReviewingArticle(null)}
                         style={{
                           background: "transparent",
-                          border: "1px solid rgba(255,255,255,0.2)",
+                          border: "1px solid var(--border-strong)",
                           color: "var(--text-muted)",
                           padding: "9px 18px",
                           borderRadius: 6,
@@ -3977,7 +3938,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: "inherit",
@@ -3998,7 +3959,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: "inherit",
@@ -4027,7 +3988,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--accent)",
                             fontFamily: "inherit",
@@ -4051,7 +4012,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: "inherit",
@@ -4214,7 +4175,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "9px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: "inherit",
@@ -4253,7 +4214,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                             boxSizing: "border-box",
                             padding: "8px 12px",
                             background: "var(--bg)",
-                            border: "1px solid rgba(255,255,255,0.15)",
+                            border: "1px solid var(--border-strong)",
                             borderRadius: 6,
                             color: "var(--text-heading)",
                             fontFamily: "inherit",
@@ -4339,7 +4300,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                           onClick={() => setEditingArticle(null)}
                           style={{
                             background: "transparent",
-                            border: "1px solid rgba(255,255,255,0.2)",
+                            border: "1px solid var(--border-strong)",
                             color: "var(--text-muted)",
                             padding: "8px 16px",
                             borderRadius: 6,
@@ -4549,14 +4510,29 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                   overflow: "hidden",
                 }}
               >
-                <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--border2)" }}>
-                  <h3 style={{ fontSize: "0.95rem", color: "var(--accent)" }}>
+                <div
+                  style={{
+                    padding: "16px 20px",
+                    borderBottom: "1px solid var(--border)",
+                    background: "var(--surface)",
+                  }}
+                >
+                  <h3 style={{ fontSize: "0.95rem", color: "var(--accent)", margin: 0 }}>
                     Danh sách người dùng đã đăng ký ({userList.length})
                   </h3>
                 </div>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
                   <thead>
-                    <tr style={{ background: "rgba(0,0,0,0.3)", color: "var(--text-muted)", textAlign: "left" }}>
+                    <tr
+                      style={{
+                        background: "var(--subtle-bg)",
+                        color: "var(--text-heading)",
+                        borderBottom: "1.5px solid var(--border-strong)",
+                        textAlign: "left",
+                        fontSize: "0.76rem",
+                        letterSpacing: "0.02em",
+                      }}
+                    >
                       <th style={{ padding: "12px 16px" }}>NGƯỜI DÙNG</th>
                       <th style={{ padding: "12px 16px" }}>EMAIL</th>
                       <th style={{ padding: "12px 16px" }}>PHƯƠNG THỨC ĐĂNG NHẬP</th>
@@ -4566,7 +4542,7 @@ export default function AdminDashboardPage({ defaultTab = "products" }) {
                   </thead>
                   <tbody>
                     {userList.map((u) => (
-                      <tr key={u.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                      <tr key={u.id} style={{ borderBottom: "1px solid var(--border2)" }}>
                         <td style={{ padding: "12px 16px", display: "flex", alignItems: "center", gap: 10 }}>
                           {u.avatar ? (
                             <img

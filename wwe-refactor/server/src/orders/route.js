@@ -218,20 +218,18 @@ orderRouter.post("/vietqr/generate", async (req, res, next) => {
 });
 
 /**
- * 3. POST /api/orders/webhook/payment (và alias /webhook/sepay, /webhook/casso)
- * Nhận thông báo biến động số dư tức thì từ SePay / Casso / Google Apps Script
+ * 3. POST /api/orders/webhook/payment (và alias /webhook/sepay)
+ * Nhận thông báo biến động số dư tức thì từ SePay Webhook
  */
 async function handlePaymentWebhook(req, res, next) {
   try {
     const cfg = await getEffectivePaymentConfig();
     if (cfg.webhookSecret) {
       const authHeader = String(req.headers.authorization || "");
-      const cassoToken = String(req.headers["secure-token"] || "");
       const customSecret = String(req.headers["x-webhook-secret"] || "");
 
       const provided =
         authHeader.replace(/^(Apikey|Bearer)\s+/i, "").trim() ||
-        cassoToken.trim() ||
         customSecret.trim();
 
       if (provided !== cfg.webhookSecret) {
@@ -251,7 +249,6 @@ async function handlePaymentWebhook(req, res, next) {
 
 orderRouter.post("/webhook/payment", handlePaymentWebhook);
 orderRouter.post("/webhook/sepay", handlePaymentWebhook);
-orderRouter.post("/webhook/casso", handlePaymentWebhook);
 
 /**
  * 4. GET /api/orders/user/my-orders
@@ -290,7 +287,7 @@ orderRouter.get("/user/my-orders", async (req, res, next) => {
 
 /**
  * 5. GET /api/orders/:orderCode/check-payment
- * Tự động đối soát giao dịch chuyển khoản MB Bank (SePay / Casso / Google Apps Script / DB)
+ * Tự động đối soát giao dịch chuyển khoản MB Bank qua SePay
  */
 orderRouter.get("/:orderCode/check-payment", async (req, res, next) => {
   try {

@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
+import PrintableInvoice from "../components/PrintableInvoice.jsx";
 import { vnd } from "../lib/format.js";
 import { api } from "../lib/api.js";
 import { useTheme } from "../lib/theme.jsx";
@@ -16,7 +17,9 @@ export default function PaymentInvoicePage() {
   ]);
 
   const { orderCode } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isDark } = useTheme();
+  const autoPrintTriggeredRef = useRef(false);
 
   const [order, setOrder] = useState(null);
   const [bankConfig, setBankConfig] = useState(null);
@@ -212,10 +215,37 @@ export default function PaymentInvoicePage() {
     document.body.removeChild(a);
   };
 
-  // In hóa đơn
-  const handlePrint = () => {
+  const isPaid = Boolean(paymentSuccess || order?.paymentStatus === "PAID");
+
+  // In hóa đơn chuẩn A4 (tự động đặt tên file gợi ý HoaDon_<ma_don>_VoltCore.pdf khi Save as PDF)
+  const handlePrint = useCallback(() => {
+    if (!order) return;
+    const prevTitle = document.title;
+    const safeCode = String(order.orderCode || orderCode || "Invoice").replace(/[^a-zA-Z0-9_-]/g, "_");
+    document.title = `HoaDon_${safeCode}_VoltCore`;
+
+    const restoreTitle = () => {
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", restoreTitle);
+    };
+    window.addEventListener("afterprint", restoreTitle);
     window.print();
-  };
+  }, [order, orderCode]);
+
+  // Hỗ trợ mở trực tiếp /invoice/:orderCode?print=1 để tự động bật hộp thoại in
+  useEffect(() => {
+    if (!loading && order && searchParams.get("print") === "1" && !autoPrintTriggeredRef.current) {
+      autoPrintTriggeredRef.current = true;
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("print");
+      setSearchParams(nextParams, { replace: true });
+      const timer = setTimeout(() => {
+        handlePrint();
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [loading, order, searchParams, setSearchParams, handlePrint]);
 
   if (!ready) return null;
 
@@ -378,21 +408,21 @@ export default function PaymentInvoicePage() {
                   type="button"
                   onClick={handlePrint}
                   style={{
-                    background: ui.btnSecondaryBg,
-                    border: `1px solid ${ui.btnSecondaryBorder}`,
-                    color: ui.btnSecondaryText,
-                    padding: "8px 16px",
+                    background: isPaid ? ui.btnPrimaryBg : ui.btnSecondaryBg,
+                    border: `1px solid ${isPaid ? ui.btnPrimaryBg : ui.btnSecondaryBorder}`,
+                    color: isPaid ? ui.btnPrimaryText : ui.btnSecondaryText,
+                    padding: "9px 18px",
                     borderRadius: 8,
                     fontFamily: MONO,
-                    fontSize: "0.8rem",
-                    fontWeight: 600,
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
                     cursor: "pointer",
                     display: "flex",
                     alignItems: "center",
-                    gap: 6,
+                    gap: 7,
                   }}
                 >
-                  <span>🖨️</span> In hóa đơn
+                  <span>🖨️</span> {isPaid ? "In hóa đơn / Xuất PDF" : "In phiếu tạm tính"}
                 </button>
               </div>
             </div>
@@ -406,7 +436,153 @@ export default function PaymentInvoicePage() {
                 alignItems: "start",
               }}
             >
-              {/* CỘT TRÁI: KHUNG MÃ QR VIETQR & TRẠNG THÁI ĐỐI SOÁT TỰ ĐỘNG */}
+              {/* CỘT TRÁI: NẾU ĐÃ THANH TOÁN -> HIỂN THỊ CHỨNG TỪ XÁC NHẬN & NÚT IN HÓA ĐƠN; NẾU CHƯA -> HIỂN THỊ MÃ VIETQR */}
+              {isPaid ? (
+                <div
+                  style={{
+                    background: ui.cardBg,
+                    border: `1.5px solid ${ui.paidBorder}`,
+                    borderRadius: 16,
+                    padding: "26px",
+                    boxShadow: ui.cardShadow,
+                    textAlign: "left",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      marginBottom: 14,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: "50%",
+                        background: ui.paidBg,
+                        border: `1.5px solid ${ui.paidBorder}`,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: "1.35rem",
+                        flexShrink: 0,
+                      }}
+                    >
+                      ✅
+                    </div>
+                    <div>
+                      <div
+                        style={{
+                          fontFamily: MONO,
+                          fontSize: "1.02rem",
+                          fontWeight: 800,
+                          color: ui.paidText,
+                        }}
+                      >
+                        THANH TOÁN ĐÃ ĐƯỢC XÁC NHẬN
+                      </div>
+                      <div style={{ fontSize: "0.8rem", color: ui.muted, marginTop: 2 }}>
+                        Hóa đơn điện tử &amp; bảo hành 12 tháng đã kích hoạt hợp lệ
+                      </div>
+                    </div>
+                  </div>
+
+                  <p style={{ color: ui.text, fontSize: "0.84rem", lineHeight: 1.55, margin: "0 0 18px 0" }}>
+                    Hệ thống đã đối soát thành công khoản thanh toán cho đơn hàng{" "}
+                    <strong style={{ fontFamily: MONO, color: ui.heading }}>{order.orderCode}</strong>. Đội ngũ kỹ thuật{" "}
+                    <strong>VoltCore Lab</strong> đang kiểm tra và đóng gói linh kiện của bạn.
+                  </p>
+
+                  <div
+                    style={{
+                      background: ui.innerBg,
+                      border: `1px solid ${ui.innerBorder}`,
+                      borderRadius: 10,
+                      padding: "16px 18px",
+                      display: "grid",
+                      gap: 11,
+                      fontFamily: MONO,
+                      fontSize: "0.81rem",
+                      marginBottom: 18,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                      <span style={{ color: ui.muted }}>Số tiền đã thanh toán:</span>
+                      <strong style={{ color: ui.paidText, fontSize: "1rem" }}>
+                        {vnd(order.paymentInfo?.paidAmount || order.totalAmount)}
+                      </strong>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                      <span style={{ color: ui.muted }}>Phương thức:</span>
+                      <strong style={{ color: ui.heading, textAlign: "right" }}>
+                        {order.paymentMethod === "BANK_TRANSFER"
+                          ? "Chuyển khoản VietQR 24/7"
+                          : order.paymentMethod === "MOMO"
+                            ? "Ví MoMo"
+                            : "Thanh toán COD (Đã gạch nợ)"}
+                      </strong>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                      <span style={{ color: ui.muted }}>Thời điểm xác nhận:</span>
+                      <span style={{ color: ui.heading, fontWeight: 600 }}>
+                        {new Date(order.paymentInfo?.paidAt || order.updatedAt || order.createdAt).toLocaleString("vi-VN")}
+                      </span>
+                    </div>
+                    {order.paymentInfo?.transactionId && (
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                        <span style={{ color: ui.muted }}>Mã tham chiếu GD:</span>
+                        <strong style={{ color: ui.heading }}>
+                          {order.paymentInfo.transactionId}
+                          {order.paymentInfo.gateway ? ` (${order.paymentInfo.gateway})` : ""}
+                        </strong>
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        borderTop: `1px dashed ${ui.dividerDashed}`,
+                        paddingTop: 10,
+                      }}
+                    >
+                      <span style={{ color: ui.muted }}>Bảo hành điện tử:</span>
+                      <strong style={{ color: ui.accent }}>12 Tháng (Mã {order.orderCode})</strong>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handlePrint}
+                    style={{
+                      width: "100%",
+                      background: ui.btnPrimaryBg,
+                      color: ui.btnPrimaryText,
+                      border: "none",
+                      borderRadius: 10,
+                      padding: "13px 18px",
+                      fontFamily: MONO,
+                      fontSize: "0.88rem",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 8,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <span>🖨️</span>
+                    <span>In hóa đơn bán hàng / Lưu PDF (Khổ A4)</span>
+                  </button>
+
+                  <div style={{ fontSize: "0.74rem", color: ui.muted, textAlign: "center", lineHeight: 1.45 }}>
+                    Mẹo: Chọn máy in <strong>&quot;Save as PDF&quot;</strong> trong cửa sổ in để lưu bản hóa đơn điện tử PDF kèm dấu xác nhận.
+                  </div>
+                </div>
+              ) : (
               <div
                 style={{
                   background: ui.cardBg,
@@ -752,6 +928,7 @@ export default function PaymentInvoicePage() {
                   </div>
                 )}
               </div>
+              )}
 
               {/* CỘT PHẢI: CHI TIẾT HÓA ĐƠN ĐƠN HÀNG */}
               <div
@@ -810,7 +987,14 @@ export default function PaymentInvoicePage() {
                   <div>
                     <span style={{ color: ui.muted }}>Địa chỉ nhận: </span>
                     <span style={{ color: ui.heading }}>
-                      {order.shipping.street}, {order.shipping.district}, {order.shipping.province}
+                      {[
+                        order.shipping.street,
+                        order.shipping.ward,
+                        order.shipping.district,
+                        order.shipping.province,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
                     </span>
                   </div>
                   {order.shipping.note && (
@@ -863,10 +1047,11 @@ export default function PaymentInvoicePage() {
                       </div>
 
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontFamily: MONO, fontSize: "0.85rem", fontWeight: 700, color: ui.heading, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <div style={{ fontFamily: MONO, fontSize: "0.85rem", fontWeight: 700, color: ui.heading, lineHeight: 1.35 }}>
                           {item.name}
                         </div>
-                        <div style={{ fontSize: "0.75rem", color: ui.muted }}>
+                        <div style={{ fontSize: "0.75rem", color: ui.muted, marginTop: 2 }}>
+                          {item.brand ? `${item.brand} · ` : ""}
                           {vnd(item.price)} × {item.quantity}
                         </div>
                       </div>
@@ -891,6 +1076,15 @@ export default function PaymentInvoicePage() {
                       {order.shippingFee === 0 ? "Miễn phí" : vnd(order.shippingFee)}
                     </span>
                   </div>
+
+                  {Number(order.discount || 0) > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: ui.muted }}>
+                      <span>Giảm giá / Chiết khấu:</span>
+                      <span style={{ fontFamily: MONO, fontWeight: 600, color: ui.green }}>
+                        -{vnd(order.discount)}
+                      </span>
+                    </div>
+                  )}
 
                   <div
                     style={{
@@ -954,6 +1148,13 @@ export default function PaymentInvoicePage() {
           </div>
         )}
       </main>
+
+      <PrintableInvoice
+        order={order}
+        isPaid={isPaid}
+        bankConfig={bankConfig}
+        qrImageUrl={qrImageUrl}
+      />
 
       <Footer variant="store" />
     </>

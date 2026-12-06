@@ -910,7 +910,7 @@ adminRouter.delete("/orders/:id", requireAdmin, async (req, res, next) => {
 });
 
 /**
- * 21. Đọc & Cập nhật cấu hình đối soát thanh toán VietQR tự động (SePay / Casso / Google Apps Script)
+ * 21. Đọc & Cập nhật cấu hình đối soát thanh toán VietQR tự động qua SePay
  */
 adminRouter.get("/payment-settings", requireAdmin, async (req, res, next) => {
   try {
@@ -919,10 +919,6 @@ adminRouter.get("/payment-settings", requireAdmin, async (req, res, next) => {
       ...cfg,
       envConfigured: {
         sepay: Boolean(process.env.SEPAY_API_TOKEN && process.env.SEPAY_API_TOKEN.trim()),
-        casso: Boolean(process.env.CASSO_API_KEY && process.env.CASSO_API_KEY.trim()),
-        appsScript: Boolean(
-          process.env.PAYMENT_SHEET_API_URL && process.env.PAYMENT_SHEET_API_URL.trim()
-        ),
       },
     });
   } catch (err) {
@@ -941,12 +937,10 @@ adminRouter.put("/payment-settings", requireAdmin, async (req, res, next) => {
       accountNo = "33669917012007",
       accountName = "NGO MINH QUAN",
       sepayApiToken = "",
-      cassoApiKey = "",
-      sheetScriptUrl = "",
       webhookSecret = "",
     } = req.body ?? {};
 
-    const validProviders = ["sepay", "casso", "apps_script", "webhook_only"];
+    const validProviders = ["sepay", "webhook_only"];
     const cleanProvider = validProviders.includes(provider) ? provider : "sepay";
 
     await PaymentSetting.findOneAndUpdate(
@@ -961,8 +955,6 @@ adminRouter.put("/payment-settings", requireAdmin, async (req, res, next) => {
         accountNo: String(accountNo || "33669917012007").trim(),
         accountName: String(accountName || "NGO MINH QUAN").trim(),
         sepayApiToken: String(sepayApiToken || "").trim(),
-        cassoApiKey: String(cassoApiKey || "").trim(),
-        sheetScriptUrl: String(sheetScriptUrl || "").trim(),
         webhookSecret: String(webhookSecret || "").trim(),
       },
       { upsert: true, new: true }
@@ -971,7 +963,7 @@ adminRouter.put("/payment-settings", requireAdmin, async (req, res, next) => {
     const updatedCfg = await getEffectivePaymentConfig();
     res.json({
       success: true,
-      message: "Đã lưu cấu hình tự động kiểm tra thanh toán VietQR!",
+      message: "Đã lưu cấu hình tự động kiểm tra thanh toán VietQR qua SePay!",
       settings: updatedCfg,
     });
   } catch (err) {
@@ -989,7 +981,7 @@ adminRouter.post("/payment-settings/test", requireAdmin, async (req, res) => {
         success: false,
         configured: false,
         message:
-          "Chưa điền API Token (SePay / Casso) hoặc URL Google Apps Script. Hiện hệ thống đang ở chế độ chờ nhận Webhook / Admin gạch nợ.",
+          "Chưa điền SePay API Token. Hiện hệ thống đang ở chế độ chờ nhận SePay Webhook / Admin gạch nợ.",
       });
     }
     res.json({
@@ -1003,7 +995,7 @@ adminRouter.post("/payment-settings/test", requireAdmin, async (req, res) => {
   } catch (err) {
     res.status(400).json({
       success: false,
-      error: err?.message || "Không thể kết nối tới API ngân hàng. Vui lòng kiểm tra lại Token / URL!",
+      error: err?.message || "Không thể kết nối tới SePay API. Vui lòng kiểm tra lại API Token!",
     });
   }
 });

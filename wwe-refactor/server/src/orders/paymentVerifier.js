@@ -10,7 +10,7 @@ export const DEFAULT_BANK_CONFIG = {
   template: "compact2",
 };
 
-// Bộ nhớ đệm ngắn (3 giây) để tránh vượt giới hạn Rate Limit của SePay / Casso khi nhiều tab cùng quét
+// Bộ nhớ đệm ngắn (3 giây) để tránh vượt giới hạn Rate Limit của SePay khi nhiều tab cùng quét
 let txCache = {
   key: "",
   fetchedAt: 0,
@@ -51,35 +51,13 @@ export async function getEffectivePaymentConfig() {
     (doc?.sepayApiToken && doc.sepayApiToken.trim()) ||
     (process.env.SEPAY_API_TOKEN && process.env.SEPAY_API_TOKEN.trim()) ||
     "";
-  const cassoApiKey =
-    (doc?.cassoApiKey && doc.cassoApiKey.trim()) ||
-    (process.env.CASSO_API_KEY && process.env.CASSO_API_KEY.trim()) ||
-    "";
-  const sheetScriptUrl =
-    (doc?.sheetScriptUrl && doc.sheetScriptUrl.trim()) ||
-    (process.env.PAYMENT_SHEET_API_URL && process.env.PAYMENT_SHEET_API_URL.trim()) ||
-    "";
   const webhookSecret =
     (doc?.webhookSecret && doc.webhookSecret.trim()) ||
     (process.env.PAYMENT_WEBHOOK_SECRET && process.env.PAYMENT_WEBHOOK_SECRET.trim()) ||
     "";
 
-  let provider = doc?.provider || "";
-  if (!provider) {
-    if (sepayApiToken) provider = "sepay";
-    else if (cassoApiKey) provider = "casso";
-    else if (sheetScriptUrl) provider = "apps_script";
-    else provider = "sepay";
-  }
-
-  const hasActivePollingGateway = Boolean(
-    (provider === "sepay" && sepayApiToken) ||
-      (provider === "casso" && cassoApiKey) ||
-      (provider === "apps_script" && sheetScriptUrl) ||
-      sepayApiToken ||
-      cassoApiKey ||
-      sheetScriptUrl
-  );
+  const provider = doc?.provider === "webhook_only" ? "webhook_only" : "sepay";
+  const hasActivePollingGateway = Boolean(provider === "sepay" && sepayApiToken);
 
   return {
     enabled: doc?.enabled !== undefined ? Boolean(doc.enabled) : true,
@@ -92,15 +70,13 @@ export async function getEffectivePaymentConfig() {
       doc?.accountName || process.env.VIETQR_ACCOUNT_NAME || DEFAULT_BANK_CONFIG.accountName,
     template: DEFAULT_BANK_CONFIG.template,
     sepayApiToken,
-    cassoApiKey,
-    sheetScriptUrl,
     webhookSecret,
     hasActivePollingGateway,
   };
 }
 
 /**
- * 1. Đọc danh sách giao dịch từ SePay API (https://my.sepay.vn/userapi/transactions/list)
+ * Đọc danh sách giao dịch từ SePay API (https://my.sepay.vn/userapi/transactions/list)
  */
 async function fetchSepayTransactions(token, accountNo) {
   const url = new URL("https://my.sepay.vn/userapi/transactions/list");
@@ -137,104 +113,7 @@ async function fetchSepayTransactions(token, accountNo) {
 }
 
 /**
- * 2. Đọc danh sách giao dịch từ Casso API v2 (https://oauth.casso.vn/v2/transactions)
- */
-async function fetchCassoTransactions(apiKey) {
-  const res = await fetch("https://oauth.casso.vn/v2/transactions?pageSize=40&sort=DESC", {
-    method: "GET",
-    headers: {
-      Authorization: `Apikey ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    signal: AbortSignal.timeout(8000),
-  });
-
-  if (!res.ok) {
-    throw new Error(`Casso API phản hồi mã lỗi ${res.status}`);
-  }
-
-  const json = await res.json();
-  const records = Array.isArray(json?.data?.records)
-    ? json.data.records
-    : Array.isArray(json?.data)
-    ? json.data
-    : [];
-
-  return records
-    .map((tx) => ({
-      gateway: "Casso",
-      transactionId: String(tx.tid || tx.id || ""),
-      amount: Number(tx.amount ?? 0) || 0,
-      content: String(tx.description || ""),
-      when: tx.when || null,
-    }))
-    .filter((tx) => tx.amount > 0);
-}
-
-/**
- * 3. Đọc danh sách giao dịch từ Google Apps Script / Sheet JSON Endpoint
- */
-async function fetchSheetScriptTransactions(scriptUrl) {
-  const res = await fetch(scriptUrl, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(8000),
-  });
-
-  if (!res.ok) {
-    throw new Error(`Google Apps Script phản hồi mã lỗi ${res.status}`);
-  }
-
-  const json = await res.json();
-  const rows = Array.isArray(json?.data)
-    ? json.data
-    : Array.isArray(json?.transactions)
-    ? json.transactions
-    : Array.isArray(json)
-    ? json
-    : [];
-
-  return rows
-    .map((row, idx) => {
-      const rawAmount =
-        row.amount ??
-        row.transferAmount ??
-        row.value ??
-        row["Giá trị"] ??
-        row["Số tiền"] ??
-        0;
-      const numericAmount =
-        typeof rawAmount === "number"
-          ? rawAmount
-          : Number(String(rawAmount).replace(/[^0-9.-]/g, "")) || 0;
-      const content =
-        row.description ??
-        row.content ??
-        row["Mô tả"] ??
-        row["Nội dung"] ??
-        row["Noi dung"] ??
-        "";
-      const txId =
-        row.transactionId ??
-        row.tid ??
-        row.id ??
-        row["Mã GD"] ??
-        row["Ma GD"] ??
-        `SHEET-${idx}-${numericAmount}`;
-
-      return {
-        gateway: "Google Apps Script",
-        transactionId: String(txId),
-        amount: numericAmount,
-        content: String(content),
-        when: row.when || row.date || row["Ngày diễn ra"] || null,
-      };
-    })
-    .filter((tx) => tx.amount > 0);
-}
-
-/**
- * Tải danh sách giao dịch ngân hàng mới nhất theo cấu hình hiện hành (có cache 3 giây)
+ * Tải danh sách giao dịch ngân hàng mới nhất từ SePay theo cấu hình hiện hành (có cache 3 giây)
  */
 export async function fetchRecentBankTransactions({ bypassCache = false } = {}) {
   const cfg = await getEffectivePaymentConfig();
@@ -242,40 +121,21 @@ export async function fetchRecentBankTransactions({ bypassCache = false } = {}) 
     return { transactions: [], gateway: "disabled", configured: false };
   }
 
-  const cacheKey = `${cfg.provider}:${cfg.accountNo}:${Boolean(cfg.sepayApiToken)}:${Boolean(cfg.cassoApiKey)}:${cfg.sheetScriptUrl}`;
+  if (cfg.provider !== "sepay" || !cfg.sepayApiToken) {
+    return { transactions: [], gateway: "webhook", configured: false };
+  }
+
+  const cacheKey = `${cfg.provider}:${cfg.accountNo}:${Boolean(cfg.sepayApiToken)}`;
   const now = Date.now();
   if (!bypassCache && txCache.key === cacheKey && now - txCache.fetchedAt < 3000) {
     return {
       transactions: txCache.transactions,
-      gateway: cfg.provider,
-      configured: cfg.hasActivePollingGateway,
+      gateway: "SePay",
+      configured: true,
     };
   }
 
-  let transactions = [];
-  let activeGateway = cfg.provider;
-
-  if (cfg.provider === "sepay" && cfg.sepayApiToken) {
-    transactions = await fetchSepayTransactions(cfg.sepayApiToken, cfg.accountNo);
-    activeGateway = "SePay";
-  } else if (cfg.provider === "casso" && cfg.cassoApiKey) {
-    transactions = await fetchCassoTransactions(cfg.cassoApiKey);
-    activeGateway = "Casso";
-  } else if (cfg.provider === "apps_script" && cfg.sheetScriptUrl) {
-    transactions = await fetchSheetScriptTransactions(cfg.sheetScriptUrl);
-    activeGateway = "Google Apps Script";
-  } else if (cfg.sepayApiToken) {
-    transactions = await fetchSepayTransactions(cfg.sepayApiToken, cfg.accountNo);
-    activeGateway = "SePay";
-  } else if (cfg.cassoApiKey) {
-    transactions = await fetchCassoTransactions(cfg.cassoApiKey);
-    activeGateway = "Casso";
-  } else if (cfg.sheetScriptUrl) {
-    transactions = await fetchSheetScriptTransactions(cfg.sheetScriptUrl);
-    activeGateway = "Google Apps Script";
-  } else {
-    return { transactions: [], gateway: "webhook", configured: false };
-  }
+  const transactions = await fetchSepayTransactions(cfg.sepayApiToken, cfg.accountNo);
 
   txCache = {
     key: cacheKey,
@@ -283,7 +143,7 @@ export async function fetchRecentBankTransactions({ bypassCache = false } = {}) 
     transactions,
   };
 
-  return { transactions, gateway: activeGateway, configured: true };
+  return { transactions, gateway: "SePay", configured: true };
 }
 
 /**
@@ -396,12 +256,12 @@ export async function verifyOrderPaymentByCode(orderCode) {
 }
 
 /**
- * Xử lý dữ liệu Webhook đẩy về từ SePay / Casso / Script bên ngoài
+ * Xử lý dữ liệu Webhook đẩy về từ SePay
  */
 export async function processIncomingPaymentWebhook(payload) {
   const incomingList = [];
 
-  // 1. Định dạng chuẩn của SePay Webhook: { id, gateway, content, transferType, transferAmount, referenceCode }
+  // Định dạng chuẩn của SePay Webhook: { id, gateway, content, transferType, transferAmount, referenceCode }
   if (payload && (payload.transferAmount !== undefined || payload.content !== undefined)) {
     if (!payload.transferType || String(payload.transferType).toLowerCase() === "in") {
       incomingList.push({
@@ -411,25 +271,10 @@ export async function processIncomingPaymentWebhook(payload) {
         content: String(payload.content || payload.description || payload.code || ""),
       });
     }
-  }
-
-  // 2. Định dạng chuẩn của Casso Webhook: { error: 0, data: [{ id, tid, description, amount }] }
-  if (Array.isArray(payload?.data)) {
-    for (const item of payload.data) {
-      incomingList.push({
-        gateway: "Casso Webhook",
-        transactionId: String(item.tid || item.id || ""),
-        amount: Number(item.amount ?? item.transferAmount ?? 0) || 0,
-        content: String(item.description || item.content || ""),
-      });
-    }
-  }
-
-  // 3. Định dạng tùy chỉnh / Apps Script Webhook: { orderCode, amount, transactionId, content }
-  if (incomingList.length === 0 && payload && typeof payload === "object") {
+  } else if (payload && typeof payload === "object") {
     incomingList.push({
-      gateway: payload.gateway || "Bank Webhook",
-      transactionId: String(payload.transactionId || payload.tid || payload.id || ""),
+      gateway: payload.gateway ? `SePay (${payload.gateway})` : "SePay Webhook",
+      transactionId: String(payload.transactionId || payload.id || ""),
       amount: Number(payload.amount ?? payload.value ?? 0) || 0,
       content: String(payload.orderCode || payload.content || payload.description || ""),
     });

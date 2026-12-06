@@ -83,7 +83,7 @@
 }
 
 .vc-orders-subtitle {
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.92rem;
   color: var(--text-sub);
   margin: 0;
@@ -195,7 +195,7 @@
   width: 100%;
   border-collapse: collapse;
   min-width: 780px;
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
 }
 
 .vc-orders-table thead tr {
@@ -371,7 +371,7 @@
 }
 
 .vc-orders-empty p {
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 0.88rem;
   color: var(--text-sub);
   max-width: 48ch;

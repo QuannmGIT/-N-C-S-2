@@ -1,0 +1,14 @@
+{
+  "name": "voltcore-bwd",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "npm --prefix wwe-refactor/server start",
+    "dev": "npm --prefix wwe-refactor/server run dev",
+    "build": "npm --prefix wwe-refactor/electrical-store run build"
+  },
+  "dependencies": {
+    "connect-mongo": "^6.0.0",
+    "dotenv": "^18.0.9",
+    "mongoose": "^9.12.0"
+  }
+}

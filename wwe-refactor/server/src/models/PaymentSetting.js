@@ -13,7 +13,7 @@ const paymentSettingSchema = new mongoose.Schema(
     },
     provider: {
       type: String,
-      enum: ["sepay", "casso", "apps_script", "webhook_only"],
+      enum: ["sepay", "webhook_only"],
       default: "sepay",
     },
     bankId: {
@@ -37,14 +37,6 @@ const paymentSettingSchema = new mongoose.Schema(
       default: "NGO MINH QUAN",
     },
     sepayApiToken: {
-      type: String,
-      default: "",
-    },
-    cassoApiKey: {
-      type: String,
-      default: "",
-    },
-    sheetScriptUrl: {
       type: String,
       default: "",
     },
